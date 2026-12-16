@@ -25,7 +25,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
   <!-- Custom Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=9">
 </head>
 
 <body>
@@ -2967,19 +2967,34 @@
 
             <!-- Subtab 2: ONLY Masterclasses & Tutor Sessions -->
             <div id="fo-vphase-pane-masterclasses" style="display: none;">
-              <div class="card glass-card" style="padding: 24px;">
-                <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; border-bottom: 1px solid var(--neutral-border); padding-bottom: 14px; margin-bottom: 16px;">
-                  <div>
-                    <h2 style="margin: 0;">Front Office Masterclasses &amp; Tutor Sessions (Days 1–8)</h2>
-                    <p style="margin: 4px 0 0 0; font-size: 0.84rem; color: var(--neutral-muted);">Live sessions led by Front Office desk tutors. Completion is marked directly by your tutors once each class is delivered.</p>
+              <section class="fo-mc-panel">
+                <header class="fo-mc-panel-head">
+                  <div class="fo-mc-panel-intro">
+                    <h2>Front Office Masterclasses &amp; Tutor Sessions (Days 1–8)</h2>
+                    <p>Live sessions led by Front Office desk tutors. Completion is marked directly by your tutors once each class is delivered.</p>
                   </div>
-                  <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                    <span id="fo-masterclasses-progress-badge" class="induction-badge ok">0 / 16 Attended (0%)</span>
-                    <button class="btn btn-outline btn-xs" onclick="app.switchFoJuniorTab('calendar')">View Full Day-by-Day Schedule</button>
+                  <div class="fo-mc-head-actions">
+                    <div class="fo-mc-progress">
+                      <div class="fo-mc-progress-top">
+                        <b id="fo-mc-prog-label">0 of 16 attended</b>
+                        <span id="fo-mc-prog-pct">0%</span>
+                      </div>
+                      <div class="fo-mc-bar"><i id="fo-mc-prog-bar"></i></div>
+                    </div>
+                    <button class="btn btn-outline btn-xs fo-mc-schedule-btn" onclick="app.switchFoJuniorTab('calendar')">View Full Day-by-Day Schedule</button>
                   </div>
+                </header>
+
+                <div class="fo-mc-toolbar" id="fo-mc-toolbar">
+                  <span class="fo-mc-toolbar-spacer"></span>
+                  <label class="fo-mc-toggle">
+                    <input type="checkbox" id="fo-mc-only-pending" onchange="app.toggleFoMcOnlyPending(this.checked)" />
+                    Pending only
+                  </label>
                 </div>
-                <div id="fo-phase1-masterclasses-summary" class="fo-mc-mini-grid"></div>
-              </div>
+
+                <div id="fo-phase1-masterclasses-summary"></div>
+              </section>
             </div>
 
             <!-- Subtab 3: ONLY Murex Mandatory Onboarding (Weeks 3-6) -->
@@ -3598,7 +3613,7 @@
   <!-- Main JavaScript File -->
   <script src="material_semanal/semana_03/accounting_game_db.js"></script>
   <script src="app.js?v=15"></script>
-  <script src="front_office.js?v=11"></script>
+  <script src="front_office.js?v=12"></script>
 </body>
 
 </html>

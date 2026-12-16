@@ -699,44 +699,243 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
     `;
   };
 
+  // Helpers for Masterclasses & Tutor Sessions view
+  app.parseFoMcMinutes = function(timeStr) {
+    if (!timeStr || typeof timeStr !== 'string' || !/^\d{1,2}:\d{2}$/.test(timeStr.trim())) return null;
+    const [h, m] = timeStr.trim().split(':').map(Number);
+    return h * 60 + m;
+  };
+
+  app.formatFoMcDuration = function(startStr, endStr, fallback) {
+    const sMins = this.parseFoMcMinutes(startStr);
+    const eMins = this.parseFoMcMinutes(endStr);
+    if (sMins !== null && eMins !== null && eMins > sMins) {
+      const d = eMins - sMins;
+      const h = Math.floor(d / 60);
+      const m = d % 60;
+      return (h ? `${h} h` : '') + (h && m ? ' ' : '') + (m ? `${m} min` : '');
+    }
+    return fallback || '';
+  };
+
+  app.getFoTutorInitials = function(name) {
+    return (name || 'EX')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map(w => w[0])
+      .join('')
+      .toUpperCase();
+  };
+
+  app.getFoCurrentOnboardingDay = function(user, allSessions) {
+    if (user && user.entry_date && /^\d{4}-\d{2}-\d{2}$/.test(user.entry_date)) {
+      const [y, m, d] = user.entry_date.split('-').map(Number);
+      const startDate = new Date(y, m - 1, d);
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      if (today >= startDate) {
+        let businessDays = 0;
+        const cur = new Date(startDate);
+        while (cur <= today && businessDays <= 10) {
+          const dow = cur.getDay();
+          if (dow !== 0 && dow !== 6) businessDays++;
+          cur.setDate(cur.getDate() + 1);
+        }
+        if (businessDays >= 1 && businessDays <= 8) {
+          return businessDays;
+        }
+      }
+    }
+    const pendingDays = allSessions
+      .filter(s => !s.done && s.day > 0)
+      .map(s => s.day)
+      .sort((a, b) => a - b);
+    return pendingDays.length > 0 ? pendingDays[0] : null;
+  };
+
+  app.mapFoMasterclassSessions = function(userId) {
+    return this.getFoScheduleItems()
+      .filter(s => s.type === 'masterclass')
+      .map(s => ({
+        id: s.id,
+        day: Number(s.day) || 0,
+        title: s.title || '',
+        desk: s.sub_team || 'TRADING',
+        tutor: s.tutor_label || 'TBD',
+        start: s.time_start && s.time_start !== 'TBD' ? s.time_start : 'TBD',
+        end: s.time_end && s.time_end !== 'TBD' ? s.time_end : 'TBD',
+        durationFallback: s.duration || '',
+        topics: Array.isArray(s.bullets) ? s.bullets : [],
+        done: !!this.getOnboardingCheckState(userId, `FO_SESS_${s.id}`)
+      }));
+  };
+
+  app.setFoMcDeskFilter = function(desk) {
+    this.state.foMcDeskFilter = desk || 'All';
+    this.renderFoMasterclassesList();
+  };
+
+  app.toggleFoMcOnlyPending = function(checked) {
+    this.state.foMcOnlyPending = !!checked;
+    this.renderFoMasterclassesList();
+  };
+
   app.renderFoMasterclassesList = function() {
     const mcContainer = document.getElementById('fo-phase1-masterclasses-summary');
     if (!mcContainer || !this.state.activeUser) return;
-    const userId = this.state.activeUser.id;
-    const stats = this.getFoProgressStats(userId);
+    const user = this.state.activeUser;
+    const userId = user.id;
 
-    const mcBadge = document.getElementById('fo-masterclasses-progress-badge');
-    if (mcBadge) mcBadge.innerText = `${stats.sessionsDone} / ${stats.sessionsTotal} Attended (${stats.sessionsPct}%)`;
+    const allSessions = this.mapFoMasterclassSessions(userId);
+    const total = allSessions.length;
+    const doneCount = allSessions.filter(s => s.done).length;
+    const pct = total ? Math.round((doneCount / total) * 100) : 0;
 
-    const sessions = this.getFoScheduleItems().filter(s => s.type === 'masterclass');
-    let cardsHtml = '';
-    sessions.forEach(s => {
-      const isChecked = this.getOnboardingCheckState(userId, `FO_SESS_${s.id}`);
-      const dayLabel = s.day > 0 ? `Day ${s.day}` : 'Pending';
-      const hasHours = s.time_start && s.time_start !== 'TBD';
-      const timeLabel = hasHours ? `${s.time_start} – ${s.time_end} · ${s.duration}` : `TBD · ${s.duration}`;
-      const bulletsHtml = (s.bullets || []).map(b => `<li>${b}</li>`).join('');
-      const statusBadgeHtml = isChecked
-        ? '<span class="fo-mc-status-pill done">Completed</span>'
-        : '<span class="fo-mc-status-pill">Pending</span>';
+    // Header progress block (always computed from ALL sessions)
+    const progLabel = document.getElementById('fo-mc-prog-label');
+    const progPct = document.getElementById('fo-mc-prog-pct');
+    const progBar = document.getElementById('fo-mc-prog-bar');
+    if (progLabel) progLabel.innerText = `${doneCount} of ${total} attended`;
+    if (progPct) progPct.innerText = `${pct}%`;
+    if (progBar) progBar.style.width = `${pct}%`;
 
-      cardsHtml += `
-        <div class="fo-mc-mini-card ${isChecked ? 'done' : ''}">
-          <div class="fo-mc-card-top">
-            <span class="fo-day-tag ${s.day === 0 ? 'extra' : ''}">${dayLabel}</span>
-            ${statusBadgeHtml}
-          </div>
-          <h4 class="fo-mc-card-title" title="${s.title}">${s.title}</h4>
-          <div class="fo-mc-card-desk">
-            <span class="fo-subteam-chip">${s.sub_team}</span>
-          </div>
-          <div class="fo-mc-card-tutor" title="${s.tutor_label}">${s.tutor_label}</div>
-          <div class="fo-mc-card-time" title="${timeLabel}">${timeLabel}</div>
-          ${bulletsHtml ? `<ul class="fo-mc-card-topics">${bulletsHtml}</ul>` : ''}
-        </div>
-      `;
+    // Desk filter chips & Pending-only toggle
+    const desks = ['All', ...new Set(allSessions.map(s => s.desk))];
+    if (!this.state.foMcDeskFilter || !desks.includes(this.state.foMcDeskFilter)) {
+      this.state.foMcDeskFilter = 'All';
+    }
+    const deskFilter = this.state.foMcDeskFilter;
+    const onlyPending = !!this.state.foMcOnlyPending;
+
+    const toolbar = document.getElementById('fo-mc-toolbar');
+    if (toolbar) {
+      toolbar.querySelectorAll('.fo-mc-chip-btn').forEach(b => b.remove());
+      const spacer = toolbar.querySelector('.fo-mc-toolbar-spacer');
+      desks.forEach(d => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'fo-mc-chip-btn' + (d === deskFilter ? ' active' : '');
+        btn.textContent = d;
+        btn.onclick = () => this.setFoMcDeskFilter(d);
+        if (spacer) toolbar.insertBefore(btn, spacer);
+        else toolbar.appendChild(btn);
+      });
+    }
+    const pendingToggle = document.getElementById('fo-mc-only-pending');
+    if (pendingToggle) pendingToggle.checked = onlyPending;
+
+    // Sort all sessions chronologically (Days 1..8, then day 0 / TBD last; start time ascending)
+    const sortSessions = (arr) => [...arr].sort((a, b) => {
+      const da = a.day > 0 ? a.day : 999;
+      const db = b.day > 0 ? b.day : 999;
+      if (da !== db) return da - db;
+      const ma = this.parseFoMcMinutes(a.start);
+      const mb = this.parseFoMcMinutes(b.start);
+      if (ma === null && mb === null) return 0;
+      if (ma === null) return 1;
+      if (mb === null) return -1;
+      return ma - mb;
     });
-    mcContainer.innerHTML = cardsHtml;
+
+    const orderedAll = sortSessions(allSessions);
+    const nextUp = orderedAll.find(s => !s.done) || null;
+    const currentDay = this.getFoCurrentOnboardingDay(user, orderedAll);
+
+    // Filtered list
+    const filtered = orderedAll.filter(s =>
+      (deskFilter === 'All' || s.desk === deskFilter) && (!onlyPending || !s.done)
+    );
+
+    if (filtered.length === 0) {
+      mcContainer.innerHTML = `<div class="fo-mc-empty">No sessions match these filters.</div>`;
+      return;
+    }
+
+    // Group by day (1..8, then 0/TBD)
+    const byDay = new Map();
+    filtered.forEach(s => {
+      if (!byDay.has(s.day)) byDay.set(s.day, []);
+      byDay.get(s.day).push(s);
+    });
+
+    const sortedDays = Array.from(byDay.keys()).sort((a, b) => {
+      const da = a > 0 ? a : 999;
+      const db = b > 0 ? b : 999;
+      return da - db;
+    });
+
+    const renderSessionHTML = (s, openByDefault) => {
+      const durationStr = this.formatFoMcDuration(s.start, s.end, s.durationFallback);
+      const initials = this.getFoTutorInitials(s.tutor);
+      const topicsHtml = s.topics.length > 0
+        ? s.topics.map(t => `<li>${t}</li>`).join('')
+        : '<li>Session details to be shared by tutor</li>';
+
+      return `
+        <article class="fo-mc-session ${s.done ? 's-done' : ''} ${openByDefault ? 'open' : ''}">
+          <button type="button" class="fo-mc-s-main" aria-expanded="${openByDefault ? 'true' : 'false'}">
+            <div class="fo-mc-s-time">
+              <div class="h">${s.start}</div>
+              <div class="d">${durationStr}</div>
+            </div>
+            <div class="fo-mc-s-content">
+              <h3 class="fo-mc-s-title">${s.title}</h3>
+              <div class="fo-mc-s-meta">
+                <span class="fo-mc-desk">${s.desk}</span>
+                <span class="fo-mc-tutor">
+                  <span class="fo-mc-avatar">${initials}</span>
+                  <span>${s.tutor}</span>
+                </span>
+              </div>
+            </div>
+            <div class="fo-mc-s-right">
+              <span class="fo-mc-status ${s.done ? 'done' : ''}"><span>${s.done ? 'Attended' : 'Pending'}</span></span>
+              <span class="fo-mc-chev" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+              </span>
+            </div>
+          </button>
+          <div class="fo-mc-s-body">
+            <div>
+              <ul class="fo-mc-topics">${topicsHtml}</ul>
+            </div>
+          </div>
+        </article>
+      `;
+    };
+
+    mcContainer.innerHTML = sortedDays.map(dayNum => {
+      const items = byDay.get(dayNum);
+      // Day counters always reflect ALL sessions for that day (unfiltered)
+      const allForDay = allSessions.filter(s => s.day === dayNum);
+      const dayDone = allForDay.filter(s => s.done).length;
+      const isToday = dayNum > 0 && dayNum === currentDay;
+      const dayTagTop = dayNum > 0 ? 'Day' : 'Schedule';
+      const dayNumText = dayNum > 0 ? `${dayNum}` : 'TBD';
+
+      return `
+        <section class="fo-mc-day ${isToday ? 'is-today' : ''}">
+          <div class="fo-mc-day-label">
+            <div class="n">${dayTagTop}</div>
+            <div class="t">${dayNumText}</div>
+            <div class="c">${dayDone}/${allForDay.length} completed</div>
+          </div>
+          <div class="fo-mc-sessions">
+            ${items.map(s => renderSessionHTML(s, nextUp && s.id === nextUp.id)).join('')}
+          </div>
+        </section>
+      `;
+    }).join('');
+
+    mcContainer.querySelectorAll('.fo-mc-session .fo-mc-s-main').forEach(btn => {
+      btn.onclick = () => {
+        const card = btn.closest('.fo-mc-session');
+        if (!card) return;
+        const isOpen = card.classList.toggle('open');
+        btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      };
+    });
   };
 
   app.renderFoMandatoryTables = function() {
