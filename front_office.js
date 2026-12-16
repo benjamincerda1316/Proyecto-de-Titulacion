@@ -432,6 +432,158 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
     return `${mins} min`;
   };
 
+  // Business-day helpers (Monday–Friday only; Day 1 = next workday AFTER entry_date)
+  app.parseFoIsoDate = function(dateStr) {
+    if (!dateStr || typeof dateStr !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())) return null;
+    const [y, m, d] = dateStr.trim().split('-').map(Number);
+    return new Date(y, m - 1, d);
+  };
+
+  app.formatFoIsoDate = function(dateObj) {
+    if (!(dateObj instanceof Date) || isNaN(dateObj.getTime())) return null;
+    return `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}-${String(dateObj.getDate()).padStart(2, '0')}`;
+  };
+
+  app.isFoWorkday = function(dateStr) {
+    const dt = this.parseFoIsoDate(dateStr);
+    if (!dt) return false;
+    const dow = dt.getDay();
+    return dow >= 1 && dow <= 5;
+  };
+
+  app.addFoBusinessDays = function(entryDateStr, businessDayNumber) {
+    const start = this.parseFoIsoDate(entryDateStr);
+    const offset = parseInt(businessDayNumber, 10);
+    if (!start || isNaN(offset) || offset < 1) return null;
+    const cur = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+    let added = 0;
+    while (added < offset) {
+      cur.setDate(cur.getDate() + 1);
+      const dow = cur.getDay();
+      if (dow !== 0 && dow !== 6) added++;
+    }
+    return this.formatFoIsoDate(cur);
+  };
+
+  app.formatFoShortDate = function(dateStr) {
+    const dt = this.parseFoIsoDate(dateStr);
+    if (!dt) return '';
+    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return `${days[dt.getDay()]}, ${months[dt.getMonth()]} ${dt.getDate()}`;
+  };
+
+  app.getFoSessionDateForJunior = function(session, junior) {
+    if (!session || !junior) return null;
+    const prog = (this.state.db && this.state.db.onboarding_progress && this.state.db.onboarding_progress[junior.id]) || {};
+    const customDate = prog[`FO_DATE_${session.id}`];
+    if (customDate && this.isFoWorkday(customDate)) {
+      return customDate;
+    }
+    const dayNum = parseInt(session.day, 10);
+    if (dayNum >= 1 && junior.entry_date) {
+      return this.addFoBusinessDays(junior.entry_date, dayNum);
+    }
+    return null;
+  };
+
+  app.setFoSessionDateForJunior = function(juniorId, sessionId, dateStr, silentToast = false) {
+    const r = this.state.activeUser ? this.state.activeUser.role : '';
+    if (!this.state.activeUser || (r !== 'admin' && r !== 'tutor' && r !== 'senior')) {
+      this.showToast('Only Front Office Tutors or Admin can reschedule classes.', 'danger');
+      return false;
+    }
+    if (!juniorId || !sessionId) return false;
+
+    if (dateStr && !this.isFoWorkday(dateStr)) {
+      this.showToast('Only Monday–Friday workdays are allowed. Weekends cannot be scheduled.', 'warning');
+      return false;
+    }
+
+    if (!this.state.db.onboarding_progress) this.state.db.onboarding_progress = {};
+    if (!this.state.db.onboarding_progress[juniorId]) this.state.db.onboarding_progress[juniorId] = {};
+
+    const key = `FO_DATE_${sessionId}`;
+    if (dateStr) {
+      this.state.db.onboarding_progress[juniorId][key] = dateStr;
+    } else {
+      delete this.state.db.onboarding_progress[juniorId][key];
+    }
+
+    this.saveDatabase();
+    if (!silentToast) {
+      this.showToast(dateStr ? `Class moved to ${this.formatFoShortDate(dateStr)}.` : 'Class date reset to default workday.');
+    }
+    this.renderFoAdminScheduleBoard();
+    if (this.state.foAdminCalendarSubtab === 'monthly') {
+      const isAdmin = this.state.activeUser.role === 'admin';
+      this.renderFoMonthlyCalendar('fo-admin-monthly-grid', 'fo-admin-month-display', isAdmin ? 'manager' : 'expert');
+    }
+    if (this.state.foInspectedUser) {
+      this.renderFoInspectorBody();
+    }
+    return true;
+  };
+
+  app.buildFoCalendarEvents = function(mode, selectedJuniorId) {
+    const activeUser = this.state.activeUser;
+    if (!activeUser) return [];
+    const foUsers = this.getStreamUsers('front_office');
+    const foJuniors = foUsers.filter(u => u.role === 'consultant');
+    const scheduleMc = this.getFoScheduleItems().filter(s => s.type === 'masterclass');
+
+    let targetJuniors = [];
+    if (mode === 'junior') {
+      targetJuniors = [activeUser];
+    } else if (mode === 'manager') {
+      const target = foJuniors.find(j => j.id === selectedJuniorId) || foJuniors[0];
+      targetJuniors = target ? [target] : [];
+    } else {
+      // Tutor / Expert view: show FO masterclasses assigned to this tutor across all FO juniors
+      targetJuniors = foJuniors;
+    }
+
+    const events = [];
+    targetJuniors.forEach(junior => {
+      scheduleMc.forEach(s => {
+        if ((mode === 'expert' || mode === 'tutor') && s.tutor_id !== activeUser.id) return;
+        const dateStr = this.getFoSessionDateForJunior(s, junior);
+        if (!dateStr) return;
+
+        const isDone = !!this.getOnboardingCheckState(junior.id, `FO_SESS_${s.id}`);
+        const hasTimes = s.time_start && s.time_start !== 'TBD';
+        const timeStart = hasTimes ? s.time_start : '09:00';
+        const timeEnd = (s.time_end && s.time_end !== 'TBD') ? s.time_end : '10:00';
+
+        events.push({
+          id: `fo-cal-mc-${junior.id}-${s.id}`,
+          title: s.day > 0 ? `D${s.day} · ${s.title}` : s.title,
+          type: 'masterclass',
+          junior_id: junior.id,
+          expert_id: s.tutor_id || 'EXTERNAL',
+          block_day: dateStr,
+          time_start: timeStart,
+          time_end: timeEnd,
+          planned_minutes: 60,
+          executed_minutes: isDone ? 60 : null,
+          status: isDone ? 'ejecutada' : 'aprobada',
+          block_reason: (s.bullets || []).join(' · ') || s.title,
+          week_number: s.day > 5 ? 2 : 1,
+          organizador_id: 'USR-FO-LAURA',
+          estado_confirmacion: 'FIXED',
+          bloqueado_edicion: false,
+          is_fo_masterclass: true,
+          fo_session_id: s.id,
+          fo_tutor_label: s.tutor_label || 'External',
+          fo_desk: s.sub_team || 'TRADING',
+          fo_done: isDone
+        });
+      });
+    });
+
+    return events;
+  };
+
   // Schedule overrides persisted cleanly inside onboarding_progress['__FO_SCHEDULE_OVERRIDES__']
   app.getFoScheduleItems = function() {
     const overrides = (this.state.db && this.state.db.onboarding_progress && this.state.db.onboarding_progress['__FO_SCHEDULE_OVERRIDES__']) || {};
@@ -477,9 +629,22 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
     }
     const prev = this.state.db.onboarding_progress['__FO_SCHEDULE_OVERRIDES__'][itemId] || {};
     this.state.db.onboarding_progress['__FO_SCHEDULE_OVERRIDES__'][itemId] = { ...prev, ...patch };
+
+    // If Day N was explicitly reassigned, clear custom date override for the targeted junior so it snaps to the new workday
+    if (patch.day !== undefined && this.state.foScheduleTargetJuniorId) {
+      const jrProg = this.state.db.onboarding_progress[this.state.foScheduleTargetJuniorId];
+      if (jrProg && jrProg[`FO_DATE_${itemId}`]) {
+        delete jrProg[`FO_DATE_${itemId}`];
+      }
+    }
+
     this.saveDatabase();
     this.showToast('Session instructor / schedule updated.');
     this.renderFoAdminScheduleBoard();
+    if (this.state.foAdminCalendarSubtab === 'monthly') {
+      const isAdmin = this.state.activeUser.role === 'admin';
+      this.renderFoMonthlyCalendar('fo-admin-monthly-grid', 'fo-admin-month-display', isAdmin ? 'manager' : 'expert');
+    }
     if (this.state.foInspectedUser) {
       this.renderFoInspectorBody();
     }
@@ -869,17 +1034,17 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
 
   app.getFoCurrentOnboardingDay = function(user, allSessions) {
     if (user && user.entry_date && /^\d{4}-\d{2}-\d{2}$/.test(user.entry_date)) {
-      const [y, m, d] = user.entry_date.split('-').map(Number);
-      const startDate = new Date(y, m - 1, d);
+      const startDate = this.parseFoIsoDate(user.entry_date);
       const now = new Date();
       const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      if (today >= startDate) {
+      // Day 1 = first business day AFTER entry_date (Mon-Fri)
+      if (startDate && today > startDate) {
         let businessDays = 0;
-        const cur = new Date(startDate);
-        while (cur <= today && businessDays <= 10) {
+        const cur = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+        while (cur < today && businessDays <= 10) {
+          cur.setDate(cur.getDate() + 1);
           const dow = cur.getDay();
           if (dow !== 0 && dow !== 6) businessDays++;
-          cur.setDate(cur.getDate() + 1);
         }
         if (businessDays >= 1 && businessDays <= 8) {
           return businessDays;
@@ -894,20 +1059,29 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
   };
 
   app.mapFoMasterclassSessions = function(userId) {
+    const userObj = (this.state.db && this.state.db.users || []).find(u => u.id === userId) || this.state.activeUser;
     return this.getFoScheduleItems()
       .filter(s => s.type === 'masterclass')
-      .map(s => ({
-        id: s.id,
-        day: Number(s.day) || 0,
-        title: s.title || '',
-        desk: s.sub_team || 'TRADING',
-        tutor: s.tutor_label || 'TBD',
-        start: s.time_start && s.time_start !== 'TBD' ? s.time_start : 'TBD',
-        end: s.time_end && s.time_end !== 'TBD' ? s.time_end : 'TBD',
-        durationFallback: s.duration || '',
-        topics: Array.isArray(s.bullets) ? s.bullets : [],
-        done: !!this.getOnboardingCheckState(userId, `FO_SESS_${s.id}`)
-      }));
+      .map(s => {
+        const defaultDate = (s.day > 0 && userObj && userObj.entry_date)
+          ? this.addFoBusinessDays(userObj.entry_date, s.day)
+          : null;
+        const resolvedDate = userObj ? this.getFoSessionDateForJunior(s, userObj) : defaultDate;
+        return {
+          id: s.id,
+          day: Number(s.day) || 0,
+          title: s.title || '',
+          desk: s.sub_team || 'TRADING',
+          tutor: s.tutor_label || 'TBD',
+          start: s.time_start && s.time_start !== 'TBD' ? s.time_start : 'TBD',
+          end: s.time_end && s.time_end !== 'TBD' ? s.time_end : 'TBD',
+          durationFallback: s.duration || '',
+          topics: Array.isArray(s.bullets) ? s.bullets : [],
+          done: !!this.getOnboardingCheckState(userId, `FO_SESS_${s.id}`),
+          date: resolvedDate,
+          isMovedDate: !!(resolvedDate && defaultDate && resolvedDate !== defaultDate)
+        };
+      });
   };
 
   app.setFoMcDeskFilter = function(desk) {
@@ -1010,6 +1184,9 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
       const topicsHtml = s.topics.length > 0
         ? s.topics.map(t => `<li>${t}</li>`).join('')
         : '<li>Session details to be shared by tutor</li>';
+      const movedDateBadge = s.date && (s.isMovedDate || s.day === 0)
+        ? `<span class="fo-mc-moved-date">${this.formatFoShortDate(s.date)}</span>`
+        : '';
 
       return `
         <article class="fo-mc-session ${s.done ? 's-done' : ''} ${openByDefault ? 'open' : ''}">
@@ -1026,6 +1203,7 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
                   <span class="fo-mc-avatar">${initials}</span>
                   <span>${s.tutor}</span>
                 </span>
+                ${movedDateBadge}
               </div>
             </div>
             <div class="fo-mc-s-right">
@@ -1052,12 +1230,15 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
       const isToday = dayNum > 0 && dayNum === currentDay;
       const dayTagTop = dayNum > 0 ? 'Day' : 'Schedule';
       const dayNumText = dayNum > 0 ? `${dayNum}` : 'TBD';
+      const dayIsoDate = (dayNum > 0 && user && user.entry_date) ? this.addFoBusinessDays(user.entry_date, dayNum) : null;
+      const dayDateSub = dayIsoDate ? `<div class="fo-mc-day-date">${this.formatFoShortDate(dayIsoDate)}</div>` : '';
 
       return `
         <section class="fo-mc-day ${isToday ? 'is-today' : ''}">
           <div class="fo-mc-day-label">
             <div class="n">${dayTagTop}</div>
             <div class="t">${dayNumText}</div>
+            ${dayDateSub}
             <div class="c">${dayDone}/${allForDay.length} completed</div>
           </div>
           <div class="fo-mc-sessions">
@@ -1435,7 +1616,15 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
       const dayItems = items.filter(it => it.day === d);
       if (dayItems.length === 0 && filterVal === 'all') return;
 
-      const dayTitle = d > 0 ? `Day ${d}` : 'Pending Sessions (To Schedule)';
+      const targetJuniorObj = targetJuniorId
+        ? (this.state.db.users || []).find(u => u.id === targetJuniorId)
+        : null;
+      const dayCalDate = (d > 0 && targetJuniorObj && targetJuniorObj.entry_date)
+        ? this.addFoBusinessDays(targetJuniorObj.entry_date, d)
+        : null;
+      const dayTitle = d > 0
+        ? `Day ${d}${dayCalDate ? ` · ${this.formatFoShortDate(dayCalDate)}` : ''}`
+        : 'Pending Sessions (To Schedule)';
       const daySubtitle = d > 0
         ? `${dayItems.filter(i => i.type === 'masterclass').length} Tutor Session(s) · ${dayItems.filter(i => i.type === 'video').length} E-Learning Block(s)`
         : 'Optional / Desk-specific sessions from Lessons catalog';
@@ -1450,6 +1639,10 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
           const checkKey = isVideo ? `FO_VID_${item.video_id}` : `FO_SESS_${item.id}`;
           const isChecked = targetJuniorId ? this.getOnboardingCheckState(targetJuniorId, checkKey) : false;
           const isMine = item.tutor_id === activeUserId;
+          const sessionCalDate = (!isVideo && targetJuniorObj)
+            ? this.getFoSessionDateForJunior(item, targetJuniorObj)
+            : null;
+          const isMovedCustomDate = !!(sessionCalDate && dayCalDate && sessionCalDate !== dayCalDate);
 
           const bulletsHtml = (item.bullets || []).map(b => `<li>${b}</li>`).join('');
           const noteHtml = item.note
@@ -1488,6 +1681,11 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
             ).join('');
             const startVal = (item.time_start && item.time_start !== 'TBD') ? item.time_start : '';
             const endVal = (item.time_end && item.time_end !== 'TBD') ? item.time_end : '';
+            const dateInputHtml = targetJuniorId ? `
+              <input type="date" class="fo-mini-select fo-date-edit-input" value="${sessionCalDate || ''}"
+                title="Calendar date (Mon–Fri only)"
+                onchange="if(!app.setFoSessionDateForJunior('${targetJuniorId}', '${item.id}', this.value)) { this.value = '${sessionCalDate || ''}'; }">
+            ` : '';
             const completeBtnHtml = targetJuniorId ? `
               <button type="button" class="fo-btn-mark-complete ${isChecked ? 'is-completed' : ''}"
                 onclick="app.toggleFoSessionForJunior('${targetJuniorId}', '${item.id}', ${isChecked ? 'false' : 'true'})">
@@ -1498,6 +1696,7 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
             actionHtml = `
               <div class="fo-admin-inline-edit">
                 <select class="fo-mini-select" title="Assign Day" onchange="app.updateFoScheduleOverride('${item.id}', { day: parseInt(this.value, 10) })">${dayOpts}</select>
+                ${dateInputHtml}
                 <div class="fo-time-edit-row" title="Edit class hours">
                   <input type="time" value="${startVal}" onchange="app.updateFoScheduleOverride('${item.id}', { time_start: this.value || 'TBD' })">
                   <span>–</span>
@@ -1520,6 +1719,7 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
               <div class="fo-sched-time">
                 <span class="fo-time-range">${item.time_start}${item.time_end && item.time_end !== 'TBD' ? ' – ' + item.time_end : ''}</span>
                 <span class="fo-time-dur">${item.duration}</span>
+                ${sessionCalDate ? `<span class="fo-time-caldate ${isMovedCustomDate ? 'moved' : ''}">${this.formatFoShortDate(sessionCalDate)}</span>` : ''}
               </div>
               <div class="fo-sched-body">
                 <div class="fo-sched-badges">
@@ -1562,17 +1762,9 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
   };
 
   app.renderFoMonthlyCalendar = function(gridId, monthLabelId, mode) {
-    if (this.state.currentYear === undefined) this.state.currentYear = 2026;
-    if (this.state.currentMonth === undefined) this.state.currentMonth = 7; // August 2026 default
-    const labelEl = document.getElementById(monthLabelId);
-    const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-    if (labelEl) {
-      labelEl.innerText = `${months[this.state.currentMonth]} ${this.state.currentYear}`;
-    }
-
+    const foJuniors = this.getStreamUsers('front_office').filter(u => u.role === 'consultant');
     if (mode === 'manager') {
       const sel = document.getElementById('fo-manager-cal-junior-select');
-      const foJuniors = this.getStreamUsers('front_office').filter(u => u.role === 'consultant');
       if (!this.state.managerCalendarSelectedJuniorId || !foJuniors.some(j => j.id === this.state.managerCalendarSelectedJuniorId)) {
         this.state.managerCalendarSelectedJuniorId = foJuniors.length > 0 ? foJuniors[0].id : null;
       }
@@ -1583,8 +1775,156 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
       }
     }
 
+    // Auto-focus the calendar on the focus junior's entry_date month the first time we open it
+    const focusJunior = mode === 'junior'
+      ? this.state.activeUser
+      : (foJuniors.find(j => j.id === this.state.managerCalendarSelectedJuniorId) || foJuniors[0] || null);
+    const focusKey = `${mode}:${focusJunior ? focusJunior.id : 'none'}`;
+    if (this.state.foMonthlyFocusedKey !== focusKey) {
+      const entryDt = focusJunior && focusJunior.entry_date ? this.parseFoIsoDate(focusJunior.entry_date) : null;
+      if (entryDt) {
+        this.state.currentYear = entryDt.getFullYear();
+        this.state.currentMonth = entryDt.getMonth();
+      } else if (this.state.currentYear === undefined || this.state.currentMonth === undefined) {
+        const now = new Date();
+        this.state.currentYear = now.getFullYear();
+        this.state.currentMonth = now.getMonth();
+      }
+      this.state.foMonthlyFocusedKey = focusKey;
+    }
+
+    const labelEl = document.getElementById(monthLabelId);
+    const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    if (labelEl) {
+      labelEl.innerText = `${months[this.state.currentMonth]} ${this.state.currentYear}`;
+    }
+
     const mappedRole = mode === 'expert' ? 'tutor' : mode;
-    this.renderMonthlyCalendarGrid(gridId, mappedRole);
+    const foMasterclassEvents = this.buildFoCalendarEvents(mode, this.state.managerCalendarSelectedJuniorId);
+    this.renderMonthlyCalendarGrid(gridId, mappedRole, foMasterclassEvents);
+  };
+
+  app.openFoMoveMasterclassModal = function(sessionId, juniorId) {
+    const r = this.state.activeUser ? this.state.activeUser.role : '';
+    if (!this.state.activeUser || (r !== 'admin' && r !== 'tutor' && r !== 'senior')) return;
+    const modal = document.getElementById('fo-move-mc-modal');
+    if (!modal) return;
+
+    const session = this.getFoScheduleItems().find(s => s.id === sessionId);
+    const junior = (this.state.db.users || []).find(u => u.id === juniorId);
+    if (!session || !junior) return;
+
+    this.state.foMoveMcContext = { sessionId, juniorId };
+
+    const titleEl = document.getElementById('fo-move-mc-title');
+    const subEl = document.getElementById('fo-move-mc-subtitle');
+    const dateInput = document.getElementById('fo-move-mc-date');
+    const startInput = document.getElementById('fo-move-mc-start');
+    const endInput = document.getElementById('fo-move-mc-end');
+    const tutorSel = document.getElementById('fo-move-mc-tutor');
+    const doneChk = document.getElementById('fo-move-mc-done');
+    const defaultHint = document.getElementById('fo-move-mc-default-hint');
+
+    const currentDate = this.getFoSessionDateForJunior(session, junior) || '';
+    const defaultDate = (session.day > 0 && junior.entry_date)
+      ? this.addFoBusinessDays(junior.entry_date, session.day)
+      : null;
+
+    if (titleEl) titleEl.innerText = session.title;
+    if (subEl) subEl.innerText = `Newcomer: ${junior.name}${junior.entry_date ? ` · Entry: ${this.formatFoShortDate(junior.entry_date)}` : ''}`;
+    if (dateInput) dateInput.value = currentDate;
+    if (startInput) startInput.value = (session.time_start && session.time_start !== 'TBD') ? session.time_start : '10:00';
+    if (endInput) endInput.value = (session.time_end && session.time_end !== 'TBD') ? session.time_end : '11:00';
+    if (defaultHint) {
+      defaultHint.innerText = defaultDate
+        ? `Default schedule: Day ${session.day} (${this.formatFoShortDate(defaultDate)}) · Mon–Fri workdays only.`
+        : 'Monday–Friday workdays only.';
+    }
+    if (tutorSel) {
+      const foTutors = this.getStreamUsers('front_office').filter(u => u.role === 'tutor' || u.role === 'admin');
+      tutorSel.innerHTML = `<option value="">External</option>` + foTutors.map(t =>
+        `<option value="${t.id}" ${t.id === session.tutor_id ? 'selected' : ''}>${t.name} (${t.sub_team || 'FO'})</option>`
+      ).join('');
+    }
+    if (doneChk) {
+      doneChk.checked = !!this.getOnboardingCheckState(juniorId, `FO_SESS_${sessionId}`);
+    }
+
+    modal.style.display = 'flex';
+    modal.classList.remove('hidden');
+  };
+
+  app.closeFoMoveMasterclassModal = function() {
+    const modal = document.getElementById('fo-move-mc-modal');
+    if (modal) {
+      modal.style.display = 'none';
+      modal.classList.add('hidden');
+    }
+  };
+
+  app.handleFoMoveMasterclassSave = function(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const ctx = this.state.foMoveMcContext;
+    if (!ctx) return;
+    const { sessionId, juniorId } = ctx;
+
+    const dateVal = document.getElementById('fo-move-mc-date')?.value || '';
+    const startVal = document.getElementById('fo-move-mc-start')?.value || 'TBD';
+    const endVal = document.getElementById('fo-move-mc-end')?.value || 'TBD';
+    const tutorVal = document.getElementById('fo-move-mc-tutor')?.value || null;
+    const doneVal = !!document.getElementById('fo-move-mc-done')?.checked;
+
+    if (dateVal && !this.isFoWorkday(dateVal)) {
+      this.showToast('Only Monday–Friday workdays are allowed. Please choose a weekday.', 'warning');
+      return;
+    }
+
+    // 1. Update schedule override (hours & tutor)
+    if (!this.state.db.onboarding_progress) this.state.db.onboarding_progress = {};
+    if (!this.state.db.onboarding_progress['__FO_SCHEDULE_OVERRIDES__']) {
+      this.state.db.onboarding_progress['__FO_SCHEDULE_OVERRIDES__'] = {};
+    }
+    const prev = this.state.db.onboarding_progress['__FO_SCHEDULE_OVERRIDES__'][sessionId] || {};
+    this.state.db.onboarding_progress['__FO_SCHEDULE_OVERRIDES__'][sessionId] = {
+      ...prev,
+      time_start: startVal,
+      time_end: endVal,
+      tutor_id: tutorVal
+    };
+
+    // 2. Update date & completion for this junior
+    if (!this.state.db.onboarding_progress[juniorId]) this.state.db.onboarding_progress[juniorId] = {};
+    if (dateVal) {
+      this.state.db.onboarding_progress[juniorId][`FO_DATE_${sessionId}`] = dateVal;
+    } else {
+      delete this.state.db.onboarding_progress[juniorId][`FO_DATE_${sessionId}`];
+    }
+    this.state.db.onboarding_progress[juniorId][`FO_SESS_${sessionId}`] = doneVal;
+    localStorage.setItem(`murex_global_onb_check_${juniorId}_FO_SESS_${sessionId}`, doneVal);
+
+    this.saveDatabase();
+    this.closeFoMoveMasterclassModal();
+    this.showToast(dateVal ? `Masterclass rescheduled to ${this.formatFoShortDate(dateVal)}.` : 'Masterclass updated.');
+
+    // Refresh all visible FO views
+    const isAdmin = this.state.activeUser && this.state.activeUser.role === 'admin';
+    this.renderFoAdminTracking();
+    this.renderFoAdminScheduleBoard();
+    this.renderFoMonthlyCalendar('fo-admin-monthly-grid', 'fo-admin-month-display', isAdmin ? 'manager' : 'expert');
+    if (this.state.foInspectedUser) {
+      this.renderFoInspectorBody();
+    }
+  };
+
+  app.resetFoMoveMasterclassDate = function() {
+    const ctx = this.state.foMoveMcContext;
+    if (!ctx) return;
+    const ok = this.setFoSessionDateForJunior(ctx.juniorId, ctx.sessionId, '');
+    if (ok) {
+      this.closeFoMoveMasterclassModal();
+      const isAdmin = this.state.activeUser && this.state.activeUser.role === 'admin';
+      this.renderFoMonthlyCalendar('fo-admin-monthly-grid', 'fo-admin-month-display', isAdmin ? 'manager' : 'expert');
+    }
   };
 
   app.foChangeManagerCalendarJunior = function(juniorId) {

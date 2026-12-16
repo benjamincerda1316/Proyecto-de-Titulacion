@@ -3152,6 +3152,7 @@ const app = {
     this.state.managerCalendarSelectedJuniorId = null;
     this.state.selectedMasterclassJuniorId = null;
     this.state.foScheduleTargetJuniorId = null;
+    this.state.foMonthlyFocusedKey = null;
     document.getElementById('user-profile-badge').style.display = 'none';
     document.getElementById('btn-logout').style.display = 'none';
     
@@ -8502,7 +8503,7 @@ const app = {
     });
   },
 
-  renderMonthlyCalendarGrid(containerId, viewRolee) {
+  renderMonthlyCalendarGrid(containerId, viewRolee, extraEvents = []) {
     const container = document.getElementById(containerId);
     if (!container) return;
     
@@ -8563,8 +8564,8 @@ const app = {
       const eventsContainer = document.createElement('div');
       eventsContainer.className = 'calendar-events-container';
       
-      // Filter events
-      const allEvents = this.state.db.calendar_events || [];
+      // Filter events (merges optional stream-computed events without modifying Finance calendar_events)
+      const allEvents = [...(this.state.db.calendar_events || []), ...(extraEvents || [])];
       let dayEvents = [];
       
       if (viewRolee === 'junior') {
@@ -8613,7 +8614,9 @@ const app = {
         card.className = `calendar-event-card ${typeClass}`;
         
         let expertName = 'N/A';
-        if (e.expert_id === 'MUREX_LEARNING_CORP') {
+        if (e.is_fo_masterclass && e.fo_tutor_label) {
+          expertName = e.fo_tutor_label;
+        } else if (e.expert_id === 'MUREX_LEARNING_CORP') {
           expertName = 'Murex Learning';
         } else if (e.expertos_asistentes_ids && e.expertos_asistentes_ids.length > 0) {
           expertName = e.expertos_asistentes_ids.map(id => {
@@ -8635,7 +8638,10 @@ const app = {
         
         let badgeLabel = '';
         let badgeClass = '';
-        if (statusKey === 'solicitada') {
+        if (e.is_fo_masterclass) {
+          badgeLabel = e.fo_done ? 'Attended' : 'Pending';
+          badgeClass = e.fo_done ? 'badge-aprobada' : 'badge-solicitada';
+        } else if (statusKey === 'solicitada') {
           badgeLabel = 'Pending';
           badgeClass = 'badge-solicitada';
         } else if (statusKey === 'aprobada') {
@@ -8651,7 +8657,7 @@ const app = {
         
         card.innerHTML = `
           <div class="calendar-event-card-time" style="font-size:0.65rem; font-weight:700;">
-            <i class="ti ti-clock"></i> ${e.time_start} - ${e.time_end}
+            <i class="ti ti-clock"></i> ${e.time_start}${e.time_end && e.time_end !== 'TBD' ? ' - ' + e.time_end : ''}
           </div>
           <div class="calendar-event-card-title" style="font-size:0.7rem; font-weight:600; line-height:1.1; margin:2px 0;">${e.title}</div>
           <div class="calendar-event-card-expert" style="font-size:0.65rem;">
@@ -8660,7 +8666,19 @@ const app = {
           <span class="calendar-event-card-status ${badgeClass}" style="font-size:0.6rem; margin-top:2px;">${badgeLabel}</span>
         `;
         
-        if (viewRolee === 'tutor' && (e.status === 'aprobada' || e.status === 'aprobado')) {
+        if (e.is_fo_masterclass) {
+          const canMoveFo = (viewRolee === 'manager' || viewRolee === 'tutor') && this.openFoMoveMasterclassModal;
+          if (canMoveFo) {
+            card.style.cursor = 'pointer';
+            card.setAttribute('title', 'Click to move this masterclass to another workday or edit hours/tutor.');
+            card.onclick = (evClick) => {
+              evClick.stopPropagation();
+              this.openFoMoveMasterclassModal(e.fo_session_id, e.junior_id);
+            };
+          } else {
+            card.setAttribute('title', `${e.title} · ${expertName} (${badgeLabel})`);
+          }
+        } else if (viewRolee === 'tutor' && (e.status === 'aprobada' || e.status === 'aprobado')) {
           card.setAttribute('title', 'Click to close the session and record real time.');
           card.onclick = () => this.selectCloseSession(e.id);
         } else {
@@ -8686,29 +8704,49 @@ const app = {
         popoverDiv.id = `popover-${e.id}`;
         popoverDiv.className = 'hidden absolute z-50 bottom-full left-1/2 transform -translate-x-1/2 mb-1 bg-white border border-gray-200 shadow-xl rounded-lg p-2.5 w-48 text-xs space-y-2 animate-fade-in calendar-event-popover';
         popoverDiv.style.minWidth = '220px';
-        
-        const organizer = this.state.db.users.find(u => u.id === e.organizador_id);
-        const organizerName = organizer ? organizer.name : (e.organizador_id || 'N/A');
-        
-        let inviteeName = 'N/A';
-        if (e.expertos_asistentes_ids && e.expertos_asistentes_ids.length > 0) {
-          inviteeName = e.expertos_asistentes_ids.map(id => this.state.db.users.find(u => u.id === id)?.name || id).join(', ');
-        } else {
-          const expert = this.state.db.users.find(u => u.id === e.expert_id);
-          inviteeName = expert ? expert.name : (e.expert_id || 'N/A');
-        }
 
-        popoverDiv.innerHTML = `
-          <p class="font-bold text-gray-800" style="margin: 0 0 6px 0; font-weight: 700; border-b: 1px solid #f1f5f9; padding-bottom: 4px;">Meeting Governance</p>
-          <div style="font-size: 10px; color: #4b5563; margin-bottom: 6px; display: flex; flex-direction: column; gap: 2px; line-height: 1.3;">
-            <div><strong>Topic:</strong> ${e.title}</div>
-            <div><strong>Organizer:</strong> ${organizerName}</div>
-            <div><strong>Invitee:</strong> ${inviteeName}</div>
-            <div><strong>Status:</strong> <span class="popover-status-label" style="font-weight: 600;">${e.estado_confirmacion || 'PENDING'}</span></div>
-          </div>
-          <div id="popover-actions-${e.id}" class="flex flex-col gap-1.5" style="display: flex; flex-direction: column; gap: 6px;">
-          </div>
-        `;
+        if (e.is_fo_masterclass) {
+          const canMoveFo = (viewRolee === 'manager' || viewRolee === 'tutor') && this.openFoMoveMasterclassModal;
+          popoverDiv.innerHTML = `
+            <p class="font-bold text-gray-800" style="margin: 0 0 6px 0; font-weight: 700; border-bottom: 1px solid #f1f5f9; padding-bottom: 4px;">Front Office Masterclass</p>
+            <div style="font-size: 10px; color: #4b5563; margin-bottom: 6px; display: flex; flex-direction: column; gap: 2px; line-height: 1.35;">
+              <div><strong>Session:</strong> ${e.title}</div>
+              <div><strong>Desk:</strong> ${e.fo_desk || 'TRADING'}</div>
+              <div><strong>Tutor:</strong> ${expertName}</div>
+              <div><strong>Newcomer:</strong> ${juniorName}</div>
+              <div><strong>Status:</strong> <span style="font-weight: 600;">${badgeLabel}</span></div>
+            </div>
+            ${canMoveFo ? `
+              <button type="button" onclick="event.stopPropagation(); app.openFoMoveMasterclassModal('${e.fo_session_id}', '${e.junior_id}')"
+                style="display:block; width:100%; padding:6px 8px; border:none; border-radius:6px; background:var(--primary); color:#fff; font-size:11px; font-weight:600; cursor:pointer; text-align:center;">
+                Move Day / Edit Class
+              </button>
+            ` : `<span style="font-size:10px; color:var(--neutral-muted); font-style:italic;">Managed by Front Office tutors</span>`}
+          `;
+        } else {
+          const organizer = this.state.db.users.find(u => u.id === e.organizador_id);
+          const organizerName = organizer ? organizer.name : (e.organizador_id || 'N/A');
+          
+          let inviteeName = 'N/A';
+          if (e.expertos_asistentes_ids && e.expertos_asistentes_ids.length > 0) {
+            inviteeName = e.expertos_asistentes_ids.map(id => this.state.db.users.find(u => u.id === id)?.name || id).join(', ');
+          } else {
+            const expert = this.state.db.users.find(u => u.id === e.expert_id);
+            inviteeName = expert ? expert.name : (e.expert_id || 'N/A');
+          }
+
+          popoverDiv.innerHTML = `
+            <p class="font-bold text-gray-800" style="margin: 0 0 6px 0; font-weight: 700; border-b: 1px solid #f1f5f9; padding-bottom: 4px;">Meeting Governance</p>
+            <div style="font-size: 10px; color: #4b5563; margin-bottom: 6px; display: flex; flex-direction: column; gap: 2px; line-height: 1.3;">
+              <div><strong>Topic:</strong> ${e.title}</div>
+              <div><strong>Organizer:</strong> ${organizerName}</div>
+              <div><strong>Invitee:</strong> ${inviteeName}</div>
+              <div><strong>Status:</strong> <span class="popover-status-label" style="font-weight: 600;">${e.estado_confirmacion || 'PENDING'}</span></div>
+            </div>
+            <div id="popover-actions-${e.id}" class="flex flex-col gap-1.5" style="display: flex; flex-direction: column; gap: 6px;">
+            </div>
+          `;
+        }
         
         wrapper.appendChild(popoverDiv);
         eventsContainer.appendChild(wrapper);

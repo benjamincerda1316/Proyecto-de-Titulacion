@@ -5794,6 +5794,40 @@ button {
   margin-top: 4px;
 }
 
+.fo-mc-day-date {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--neutral-dark);
+  margin-top: 4px;
+}
+
+.fo-mc-moved-date {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--primary);
+  background: var(--primary-light);
+  padding: 2px 8px;
+  border-radius: 99px;
+  white-space: nowrap;
+}
+
+.fo-time-caldate {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--neutral-muted);
+}
+
+.fo-time-caldate.moved {
+  color: var(--primary);
+}
+
+.fo-date-edit-input {
+  font-family: var(--font-primary);
+  cursor: pointer;
+}
+
 .fo-mc-day.is-today .fo-mc-day-label .t::after {
   content: "Today";
   display: inline-block;
