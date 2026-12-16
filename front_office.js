@@ -765,6 +765,38 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
     });
 
     const sortedDays = Array.from(byDay.keys()).sort((a, b) => a - b);
+
+    // If rows are already mounted, update classes & counters in-place so CSS transitions animate smoothly
+    const existingRows = container.querySelectorAll('.fo-el-row[data-vid]');
+    if (existingRows.length === ordered.length) {
+      const modById = new Map(ordered.map(m => [m.id, m]));
+      existingRows.forEach(row => {
+        const vid = row.getAttribute('data-vid');
+        const m = modById.get(vid);
+        if (!m) return;
+        const isNext = !!(nextMod && nextMod.id === m.id);
+        row.classList.toggle('done', m.done);
+        row.classList.toggle('is-next', isNext);
+        const btn = row.querySelector('.fo-el-check');
+        if (btn) {
+          btn.setAttribute('aria-pressed', m.done ? 'true' : 'false');
+          btn.setAttribute('aria-label', `Mark ${m.title} as ${m.done ? 'not done' : 'done'}`);
+        }
+      });
+      sortedDays.forEach(dayNum => {
+        const sec = container.querySelector(`.fo-mc-day[data-el-day="${dayNum}"]`);
+        if (!sec) return;
+        const items = byDay.get(dayNum);
+        const dayDone = items.filter(m => m.done).length;
+        const dayMins = items.reduce((sum, m) => sum + m.mins, 0);
+        const complete = dayDone === items.length;
+        sec.classList.toggle('complete', complete);
+        const lbl = sec.querySelector('.fo-mc-day-label .c');
+        if (lbl) lbl.textContent = complete ? '✓ Complete' : `${dayDone}/${items.length} · ${this.formatFoMinutes(dayMins)}`;
+      });
+      return;
+    }
+
     container.innerHTML = sortedDays.map(dayNum => {
       const items = byDay.get(dayNum);
       const dayDone = items.filter(m => m.done).length;
@@ -772,7 +804,7 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
       const complete = dayDone === items.length;
 
       return `
-        <section class="fo-mc-day ${complete ? 'complete' : ''}">
+        <section class="fo-mc-day ${complete ? 'complete' : ''}" data-el-day="${dayNum}">
           <div class="fo-mc-day-label">
             <div class="n">Day</div>
             <div class="t">${dayNum}</div>
@@ -782,7 +814,7 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
             ${items.map(m => {
               const isNext = nextMod && nextMod.id === m.id;
               return `
-                <div class="fo-el-row ${m.done ? 'done' : ''} ${isNext ? 'is-next' : ''}">
+                <div class="fo-el-row ${m.done ? 'done' : ''} ${isNext ? 'is-next' : ''}" data-vid="${m.id}">
                   <button type="button" class="fo-el-check" data-vid="${m.id}" aria-pressed="${m.done ? 'true' : 'false'}" aria-label="Mark ${m.title} as ${m.done ? 'not done' : 'done'}">${ICON_CHECK}</button>
                   <div class="fo-el-title-wrap">
                     <div class="fo-el-title">${m.title}</div>
