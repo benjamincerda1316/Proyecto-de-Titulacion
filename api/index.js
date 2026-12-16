@@ -544,39 +544,64 @@ async function initDatabase() {
     console.error('Failed to migrate entry_dates for existing users:', err.message);
   }
 
-  // Ensure Front Office / Trading team + InternFO@murex.com exist in database
+  // Ensure Front Office / Trading team + InternFO@murex.com exist in database (fast single-read + parallel upsert)
   try {
     const foUsers = require('./frontOfficeUsers');
+    const existingRows = await db.all("SELECT id, LOWER(email) AS email_lower, stream_id, sub_team FROM users");
+    const byId = new Map();
+    const byEmail = new Map();
+    for (const r of existingRows) {
+      if (r.id) byId.set(r.id, r);
+      if (r.email_lower) byEmail.set(r.email_lower, r);
+    }
+
+    const foOps = [];
     for (const fu of foUsers) {
-      const existing = await db.get("SELECT id, password, role, rol, stream_id, sub_team FROM users WHERE id = ? OR LOWER(email) = LOWER(?)", [fu.id, fu.email]);
+      const existing = byId.get(fu.id) || byEmail.get(fu.email.toLowerCase());
       if (!existing) {
-        await db.run(
-          `INSERT INTO users (id, name, nombre, email, password, role, rol, avatar_initials, current_week, avg_score, status, progreso_mallas_json, entry_date, stream_id, sub_team)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            fu.id, fu.name, fu.nombre, fu.email, fu.password, fu.role, fu.rol,
-            fu.avatar_initials, fu.current_week || 1, fu.avg_score || 0,
-            fu.status || 'on_track', '[]', fu.entry_date || null,
-            'front_office', fu.sub_team || 'TRADING'
-          ]
+        foOps.push(
+          db.run(
+            `INSERT INTO users (id, name, nombre, email, password, role, rol, avatar_initials, current_week, avg_score, status, progreso_mallas_json, entry_date, stream_id, sub_team)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              fu.id, fu.name, fu.nombre, fu.email, fu.password, fu.role, fu.rol,
+              fu.avatar_initials, fu.current_week || 1, fu.avg_score || 0,
+              fu.status || 'on_track', '[]', fu.entry_date || null,
+              'front_office', fu.sub_team || 'TRADING'
+            ]
+          )
         );
-      } else {
-        await db.run(
-          `UPDATE users SET stream_id = 'front_office', sub_team = COALESCE(NULLIF(sub_team, ''), ?) WHERE id = ?`,
-          [fu.sub_team || 'TRADING', existing.id]
+      } else if (existing.stream_id !== 'front_office' || !existing.sub_team) {
+        foOps.push(
+          db.run(
+            `UPDATE users SET stream_id = 'front_office', sub_team = COALESCE(NULLIF(sub_team, ''), ?) WHERE id = ?`,
+            [fu.sub_team || 'TRADING', existing.id]
+          )
         );
       }
     }
-    const existingFoMap = await db.get("SELECT junior_id FROM tutor_junior_mapping WHERE junior_id = 'USR-FO-INTERN'");
-    if (!existingFoMap) {
-      await db.run(`INSERT INTO tutor_junior_mapping (junior_id, tutor_id) VALUES ('USR-FO-INTERN', 'USR-FO-NICOLAS-V')`);
+    if (foOps.length > 0) {
+      await Promise.all(foOps);
     }
-    const existingFoProg = await db.get("SELECT user_id FROM consultant_progress WHERE user_id = 'USR-FO-INTERN'");
+
+    const [existingFoMap, existingFoProg] = await Promise.all([
+      db.get("SELECT junior_id FROM tutor_junior_mapping WHERE junior_id = 'USR-FO-INTERN'"),
+      db.get("SELECT user_id FROM consultant_progress WHERE user_id = 'USR-FO-INTERN'")
+    ]);
+    const extraFoOps = [];
+    if (!existingFoMap) {
+      extraFoOps.push(db.run(`INSERT INTO tutor_junior_mapping (junior_id, tutor_id) VALUES ('USR-FO-INTERN', 'USR-FO-NICOLAS-V')`));
+    }
     if (!existingFoProg) {
-      await db.run(
-        `INSERT INTO consultant_progress (user_id, completed_weeks_json, checklist_states_json, test_scores_json, test_attempts_json, test_times_json, deliverables_json, comments_json, game_scores_json, quiz_spent_json)
-         VALUES ('USR-FO-INTERN', '[]', '{}', '{}', '{}', '{}', '{}', '{}', '{}', '{}')`
+      extraFoOps.push(
+        db.run(
+          `INSERT INTO consultant_progress (user_id, completed_weeks_json, checklist_states_json, test_scores_json, test_attempts_json, test_times_json, deliverables_json, comments_json, game_scores_json, quiz_spent_json)
+           VALUES ('USR-FO-INTERN', '[]', '{}', '{}', '{}', '{}', '{}', '{}', '{}', '{}')`
+        )
       );
+    }
+    if (extraFoOps.length > 0) {
+      await Promise.all(extraFoOps);
     }
     console.log('Front Office team (23 members + InternFO@murex.com) synced successfully.');
   } catch (err) {
@@ -637,10 +662,16 @@ async function initDatabase() {
 
 function ensureDatabaseInitialized() {
   if (!initPromise) {
-    initPromise = initDatabase().catch(err => {
-      console.error('❌ Error during initDatabase:', err);
-      initPromise = null;
-    });
+    initPromise = initDatabase()
+      .then(() => {
+        if (!postgresConnected && !useSqlite) {
+          initPromise = null;
+        }
+      })
+      .catch(err => {
+        console.error('❌ Error during initDatabase:', err);
+        initPromise = null;
+      });
   }
   return initPromise;
 }
@@ -649,20 +680,9 @@ app.get('/api/db', async (req, res) => {
   try {
     await ensureDatabaseInitialized();
 
-    if (!postgresConnected && pool) {
-      try {
-        const client = await pool.connect();
-        client.release();
-        postgresConnected = true;
-      } catch (err) {
-        console.warn('Retry pool connect warning:', err.message);
-      }
-    }
-
     if (!postgresConnected && !useSqlite) {
-      console.warn('DB pool and sqliteDb unavailable, returning fallback state.');
-      const defaultDb = require('./defaultDb');
-      return res.json(defaultDb);
+      console.warn('DB pool and sqliteDb unavailable. Returning 503 instead of stale fallback to protect production data.');
+      return res.status(503).json({ error: 'Database temporarily unavailable. Please retry in a few seconds.' });
     }
 
     const usersCount = await db.get('SELECT COUNT(*) as count FROM users');
@@ -811,8 +831,7 @@ app.get('/api/db', async (req, res) => {
     });
   } catch (err) {
     console.error('Error fetching database state:', err);
-    const defaultDb = require('./defaultDb');
-    res.json(defaultDb);
+    res.status(503).json({ error: 'Failed to load database state from PostgreSQL.', details: err.message });
   }
 });
 
@@ -824,6 +843,9 @@ app.post('/api/db/save', async (req, res) => {
   const data = req.body;
   if (!data || !data.users || !Array.isArray(data.users)) {
     return res.status(400).json({ error: 'Invalid database payload.' });
+  }
+  if (Array.isArray(data.consultant_progress) || Array.isArray(data.tutor_junior_mapping)) {
+    return res.status(400).json({ error: 'Refusing to save stale fallback payload over live database.' });
   }
   // Drop corrupt records that would break PK constraints
   if (data.calendar_events) {
@@ -843,8 +865,8 @@ app.post('/api/db/save', async (req, res) => {
   }
 
   await ensureDatabaseInitialized();
-  if (!pool && !sqliteDb) {
-    return res.status(500).json({ error: 'Database is not initialized.' });
+  if (!postgresConnected && !useSqlite) {
+    return res.status(503).json({ error: 'Database is temporarily unavailable.' });
   }
 
   dbMutex = dbMutex.then(async () => {

@@ -2031,13 +2031,15 @@ const app = {
       ? window.location.origin.replace(/\/$/, '')
       : '';
 
-    const candidateBases = [
-      currentOrigin,
-      'https://proyecto-de-titulacion.vercel.app',
-      'https://mxboard.vercel.app',
-      'http://localhost:3000',
-      'http://127.0.0.1:3000'
-    ].filter((val, idx, self) => val && self.indexOf(val) === idx);
+    const isHostedHttps = currentOrigin.startsWith('https://');
+    const candidateBases = (isHostedHttps
+      ? [currentOrigin]
+      : [
+          currentOrigin,
+          'http://localhost:3000',
+          'http://127.0.0.1:3000'
+        ]
+    ).filter((val, idx, self) => val && self.indexOf(val) === idx);
 
     const endpointsToTry = candidateBases.map(base => `${base}/api/db`);
     endpointsToTry.push('/api/db');
