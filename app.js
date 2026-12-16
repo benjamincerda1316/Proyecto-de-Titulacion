@@ -2182,6 +2182,7 @@ const app = {
           }
         });
         this.autoMigrateFrancisca();
+        if (this.autoMigrateFrontOffice) this.autoMigrateFrontOffice();
         this.updateDBStatusUI();
         if (needsDBSave) {
           console.log("Database template schema changes detected. Syncing with server...");
@@ -2230,6 +2231,7 @@ const app = {
             }
           }
           this.autoMigrateFrancisca();
+          if (this.autoMigrateFrontOffice) this.autoMigrateFrontOffice();
           this.saveDatabase();
           
           // Sync role and rol properties on loaded users
@@ -3064,6 +3066,7 @@ const app = {
       });
     });
     
+    if (this.autoMigrateFrontOffice) this.autoMigrateFrontOffice();
     this.saveDatabase();
     this.showToast("Database reset with demo data.");
     
@@ -3072,6 +3075,17 @@ const app = {
       this.state.activeUser = this.state.db.users.find(u => u.id === this.state.activeUser.id);
       this.renderCurrentView();
     }
+  },
+
+  // Helper: resolve target view ID for active user based on role & stream
+  getHomeViewForUser(user) {
+    if (!user) return 'view-login';
+    const isFo = (user.stream_id === 'front_office');
+    const isStaff = (user.role === 'admin' || user.role === 'tutor' || user.role === 'senior');
+    if (isFo) {
+      return isStaff ? 'view-fo-admin' : 'view-fo-consultant';
+    }
+    return isStaff ? 'view-admin' : 'view-consultant';
   },
 
   // Auth Functions
@@ -3083,7 +3097,7 @@ const app = {
         // Sync with actual db values
         this.state.activeUser = this.state.db.users.find(u => u.id === userSession.id);
         if (this.state.activeUser) {
-          this.showView((this.state.activeUser.role === 'admin' || this.state.activeUser.role === 'tutor' || this.state.activeUser.role === 'senior') ? 'view-admin' : 'view-consultant');
+          this.showView(this.getHomeViewForUser(this.state.activeUser));
           this.setupHeaderBadge();
           this.renderCurrentView();
           return;
@@ -3117,7 +3131,7 @@ const app = {
       this.setupHeaderBadge();
       
       this.showToast(`Welcome, ${user.name}`);
-      this.showView((user.role === 'admin' || user.role === 'tutor' || user.role === 'senior') ? 'view-admin' : 'view-consultant');
+      this.showView(this.getHomeViewForUser(user));
       this.renderCurrentView();
     } else {
       errorMsg.style.display = 'flex';
@@ -3128,6 +3142,11 @@ const app = {
   logout() {
     sessionStorage.removeItem('mxboard_session');
     this.state.activeUser = null;
+    this.state.inspectedUser = null;
+    this.state.foInspectedUser = null;
+    this.state.managerCalendarSelectedJuniorId = null;
+    this.state.selectedMasterclassJuniorId = null;
+    this.state.foScheduleTargetJuniorId = null;
     document.getElementById('user-profile-badge').style.display = 'none';
     document.getElementById('btn-logout').style.display = 'none';
     
@@ -3145,15 +3164,16 @@ const app = {
     if (this.state.activeUser) {
       badge.style.display = 'flex';
       logoutBtn.style.display = 'flex';
+      const isFo = this.state.activeUser.stream_id === 'front_office';
       
       document.getElementById('header-user-avatar').innerText = this.state.activeUser.avatar_initials;
       document.getElementById('header-user-name').innerText = this.state.activeUser.name;
       
-      let roleText = 'Consultor Junior';
+      let roleText = isFo ? 'FO Newcomer' : 'Consultor Junior';
       if (this.state.activeUser.role === 'admin') {
-        roleText = 'Manager Global';
+        roleText = isFo ? 'Front Office Admin' : 'Manager Global';
       } else if (this.state.activeUser.role === 'tutor') {
-        roleText = 'Tutor / Mentor';
+        roleText = isFo ? `FO Tutor · ${this.state.activeUser.sub_team || 'Trading'}` : 'Tutor / Mentor';
       } else if (this.state.activeUser.role === 'senior') {
         roleText = 'Senior Consultant';
       }
@@ -3162,7 +3182,7 @@ const app = {
   },
 
   showView(viewId) {
-    if (viewId === 'view-admin') {
+    if (viewId === 'view-admin' || viewId === 'view-fo-admin') {
       const user = this.state.activeUser;
       if (!user || (user.role !== 'admin' && user.role !== 'tutor' && user.role !== 'senior')) {
         this.showForbiddenError("Error 403 - Forbidden: You do not have permissions to access this section.");
@@ -3184,8 +3204,7 @@ const app = {
 
   goHome() {
     if (this.state.activeUser) {
-      const r = this.state.activeUser.role;
-      this.showView((r === 'admin' || r === 'tutor' || r === 'senior') ? 'view-admin' : 'view-consultant');
+      this.showView(this.getHomeViewForUser(this.state.activeUser));
       this.renderCurrentView();
     } else {
       this.showView('view-login');
@@ -3199,7 +3218,16 @@ const app = {
     // Render SMTP outbox contents
     this.renderSMTPOutbox();
     
+    const isFo = this.state.activeUser.stream_id === 'front_office';
     const r = this.state.activeUser.role;
+    if (isFo) {
+      if (r === 'admin' || r === 'tutor' || r === 'senior') {
+        if (this.renderFrontOfficeAdminView) this.renderFrontOfficeAdminView();
+      } else {
+        if (this.renderFrontOfficeConsultantView) this.renderFrontOfficeConsultantView();
+      }
+      return;
+    }
     if (r === 'admin' || r === 'tutor' || r === 'senior') {
       this.renderAdminView();
     } else {
@@ -5901,8 +5929,9 @@ const app = {
       resetDbBtn.style.display = isAdmin ? 'inline-flex' : 'none';
     }
 
-    // Filter trainees based on active user role
-    let trainees = this.state.db.users.filter(u => u.role === 'consultant');
+    // Filter trainees based on active user stream & role
+    const streamUsers = this.getStreamUsers ? this.getStreamUsers() : this.state.db.users;
+    let trainees = streamUsers.filter(u => u.role === 'consultant');
     if (isTutor) {
       trainees = trainees.filter(t => this.state.db.tutor_junior_mapping[t.id] === userId);
     }
@@ -5975,8 +6004,8 @@ const app = {
         const mappedTutorName = mappedTutorObj ? mappedTutorObj.name : 'Unassigned';
         
         if (isAdmin) {
-          // Render dropdown for Manager to dynamically change mapping
-          const tutorsList = this.state.db.users.filter(u => u.role === 'tutor' || u.role === 'senior');
+          // Render dropdown for Manager to dynamically change mapping (filtered by stream)
+          const tutorsList = streamUsers.filter(u => u.role === 'tutor' || u.role === 'senior');
           let optionsHtml = tutorsList.map(tutor => 
             `<option value="${tutor.id}" ${tutor.id === mappedTutorId ? 'selected' : ''}>${tutor.name}</option>`
           ).join('');
@@ -6916,7 +6945,8 @@ const app = {
     
     const isTutor = this.state.activeUser.role === 'tutor' || this.state.activeUser.role === 'senior';
     const userId = this.state.activeUser.id;
-    let trainees = this.state.db.users.filter(u => u.role === 'consultant');
+    const streamUsers = this.getStreamUsers ? this.getStreamUsers() : this.state.db.users;
+    let trainees = streamUsers.filter(u => u.role === 'consultant');
     if (isTutor) {
       trainees = trainees.filter(t => this.state.db.tutor_junior_mapping[t.id] === userId);
     }
@@ -7636,7 +7666,8 @@ const app = {
     const juniorSelect = document.getElementById('expert-tutor-junior');
     if (juniorSelect) {
       juniorSelect.innerHTML = '';
-      const juniors = this.state.db.users.filter(u => u.role === 'consultant');
+      const streamUsers = this.getStreamUsers ? this.getStreamUsers() : this.state.db.users;
+      const juniors = streamUsers.filter(u => u.role === 'consultant');
       juniors.forEach(jr => {
         const opt = document.createElement('option');
         opt.value = jr.id;
@@ -7813,8 +7844,9 @@ const app = {
     if (!tbody || !card) return;
     
     tbody.innerHTML = '';
+    const streamUserIds = new Set((this.getStreamUsers ? this.getStreamUsers() : this.state.db.users).map(u => u.id));
     const pendingRequests = (this.state.db.calendar_events || []).filter(
-      e => e.status === 'solicitada' || e.status === 'pendiente_aprobacion'
+      e => streamUserIds.has(e.junior_id) && (e.status === 'solicitada' || e.status === 'pendiente_aprobacion')
     );
     
     if (pendingRequests.length === 0) {
@@ -7856,7 +7888,8 @@ const app = {
     
     container.innerHTML = '';
     
-    const juniors = this.state.db.users.filter(u => u.role === 'consultant');
+    const streamUsers = this.getStreamUsers ? this.getStreamUsers() : this.state.db.users;
+    const juniors = streamUsers.filter(u => u.role === 'consultant');
     
     juniors.forEach(junior => {
       // Get all events for this junior (except rejected and non-billable corporate learning)
@@ -7997,9 +8030,10 @@ const app = {
 
   populateCertificationDropdowns() {
     const select = document.getElementById('admin-cert-junior-select');
-    if (select && select.children.length === 0) {
+    if (select) {
       select.innerHTML = '';
-      const juniors = this.state.db.users.filter(u => u.role === 'consultant');
+      const streamUsers = this.getStreamUsers ? this.getStreamUsers() : this.state.db.users;
+      const juniors = streamUsers.filter(u => u.role === 'consultant');
       juniors.forEach(jr => {
         const opt = document.createElement('option');
         opt.value = jr.id;
@@ -8141,8 +8175,9 @@ const app = {
       return; // Disabled for corporate sessions
     }
 
-    // Filter experts from team roster that have not been selected yet
-    const coincidencias = this.state.db.users.filter(user => {
+    // Filter experts from active stream team roster that have not been selected yet
+    const streamUsers = this.getStreamUsers ? this.getStreamUsers() : this.state.db.users;
+    const coincidencias = streamUsers.filter(user => {
       const isExpert = user.role === 'admin' || user.role === 'senior' || user.role === 'tutor' ||
                        user.rol === 'MANAGER' || user.rol === 'SENIOR' || user.rol === 'TUTOR';
       const yaSeleccionado = this.state.selectedExpertsIds.includes(user.id);
@@ -8338,10 +8373,11 @@ const app = {
       }
     }
     
+    const streamUsers = this.getStreamUsers ? this.getStreamUsers() : this.state.db.users;
     const mcJuniorSelect = document.getElementById('masterclass-junior-select');
     if (mcJuniorSelect) {
       mcJuniorSelect.innerHTML = '';
-      const juniors = this.state.db.users.filter(u => u.role === 'consultant');
+      const juniors = streamUsers.filter(u => u.role === 'consultant');
       juniors.forEach(jun => {
         const opt = document.createElement('option');
         opt.value = jun.id;
@@ -8363,7 +8399,7 @@ const app = {
     const juniorSelect = document.getElementById('coaching-junior-select');
     if (juniorSelect) {
       juniorSelect.innerHTML = '';
-      const usersForCoaching = this.state.db.users.filter(u => u.role !== 'admin');
+      const usersForCoaching = streamUsers.filter(u => u.role !== 'admin');
       usersForCoaching.forEach(u => {
         const opt = document.createElement('option');
         opt.value = u.id;
@@ -8421,12 +8457,13 @@ const app = {
     expertSelect.disabled = false;
     expertSelect.innerHTML = '';
 
+    const streamUsers = this.getStreamUsers ? this.getStreamUsers() : this.state.db.users;
     const activeUserId = this.state.activeUser.id;
     const tutorId = this.state.db.tutor_junior_mapping[activeUserId];
-    const seniorManager = this.state.db.users.find(u => u.role === 'admin');
+    const seniorManager = streamUsers.find(u => u.role === 'admin');
 
-    // Get all consultants (manager, seniors, and tutors)
-    const experts = this.state.db.users.filter(u => u.role === 'admin' || u.role === 'senior' || u.role === 'tutor');
+    // Get all consultants (manager, seniors, and tutors) in active stream
+    const experts = streamUsers.filter(u => u.role === 'admin' || u.role === 'senior' || u.role === 'tutor');
 
     // Determine who to auto-select based on the selected session type
     let defaultSelectId = '';
@@ -8535,9 +8572,14 @@ const app = {
           (e.type === 'coaching' && e.junior_id === this.state.activeUser.id)
         ));
       } else if (viewRolee === 'manager') {
-        // Show events for the selected junior in the manager's select
-        const selectedJuniorId = this.state.managerCalendarSelectedJuniorId || (this.state.db.users.find(u => u.role === 'consultant') || {}).id;
-        dayEvents = allEvents.filter(e => e.block_day === dateStr && e.junior_id === selectedJuniorId);
+        // Show events for the selected junior in the manager's active stream
+        const streamUsers = this.getStreamUsers ? this.getStreamUsers() : this.state.db.users;
+        const streamJuniors = streamUsers.filter(u => u.role === 'consultant');
+        const validSelected = streamJuniors.some(j => j.id === this.state.managerCalendarSelectedJuniorId);
+        const selectedJuniorId = validSelected
+          ? this.state.managerCalendarSelectedJuniorId
+          : (streamJuniors[0] ? streamJuniors[0].id : null);
+        dayEvents = selectedJuniorId ? allEvents.filter(e => e.block_day === dateStr && e.junior_id === selectedJuniorId) : [];
       }
       
       dayEvents.sort((a, b) => (a.time_start || '').localeCompare(b.time_start || ''));
@@ -8733,10 +8775,10 @@ const app = {
   populateManagerCalendarJuniorSelect() {
     const select = document.getElementById('manager-calendar-junior-select');
     if (!select) return;
-    if (select.children.length > 0) return;
     
     select.innerHTML = '';
-    const trainees = this.state.db.users.filter(u => u.role === 'consultant');
+    const streamUsers = this.getStreamUsers ? this.getStreamUsers() : this.state.db.users;
+    const trainees = streamUsers.filter(u => u.role === 'consultant');
     trainees.forEach(t => {
       const opt = document.createElement('option');
       opt.value = t.id;
@@ -8744,8 +8786,11 @@ const app = {
       select.appendChild(opt);
     });
     
-    if (trainees.length > 0 && !this.state.managerCalendarSelectedJuniorId) {
+    if (trainees.length > 0 && (!this.state.managerCalendarSelectedJuniorId || !trainees.some(t => t.id === this.state.managerCalendarSelectedJuniorId))) {
       this.state.managerCalendarSelectedJuniorId = trainees[0].id;
+    }
+    if (this.state.managerCalendarSelectedJuniorId) {
+      select.value = this.state.managerCalendarSelectedJuniorId;
     }
   },
 
@@ -9544,7 +9589,11 @@ const app = {
     if (!tbody) return;
     
     tbody.innerHTML = '';
-    const mcEvents = (this.state.db.calendar_events || []).filter(e => e.type === 'masterclass' || e.type === 'MUREX_LEARNING' || e.type === 'FEEDBACK_ALINEAMIENTO');
+    const streamUserIds = new Set((this.getStreamUsers ? this.getStreamUsers() : this.state.db.users).map(u => u.id));
+    const mcEvents = (this.state.db.calendar_events || []).filter(e =>
+      streamUserIds.has(e.junior_id) &&
+      (e.type === 'masterclass' || e.type === 'MUREX_LEARNING' || e.type === 'FEEDBACK_ALINEAMIENTO')
+    );
     const uniqueMcs = {};
     
     mcEvents.forEach(e => {
@@ -9625,7 +9674,7 @@ const app = {
     const tbody = document.getElementById('masterclass-management-tbody');
     if (!tbody) return;
 
-    const users = this.state.db.users || [];
+    const users = this.getStreamUsers ? this.getStreamUsers() : (this.state.db.users || []);
     const juniors = users.filter(u => u.rol === 'JUNIOR' || u.role === 'consultant');
 
     if (juniors.length === 0) {
@@ -9955,7 +10004,8 @@ const app = {
   },
 
   renderManagerAuditDashboard() {
-    const allEvents = this.state.db.calendar_events || [];
+    const streamUserIds = new Set((this.getStreamUsers ? this.getStreamUsers() : this.state.db.users).map(u => u.id));
+    const allEvents = (this.state.db.calendar_events || []).filter(e => streamUserIds.has(e.junior_id));
     const executedEvents = allEvents.filter(e => e.status === 'ejecutado' || e.status === 'ejecutada');
     
     let totalHours = 0;
@@ -10023,9 +10073,13 @@ const app = {
       console.warn("Chart.js is not loaded. Skipping rendering of audit charts.");
       return;
     }
-    const executedEvents = (this.state.db.calendar_events || []).filter(e => e.status === 'ejecutado' || e.status === 'ejecutada');
+    const streamUsers = this.getStreamUsers ? this.getStreamUsers() : this.state.db.users;
+    const streamUserIds = new Set(streamUsers.map(u => u.id));
+    const executedEvents = (this.state.db.calendar_events || []).filter(e =>
+      streamUserIds.has(e.junior_id) && (e.status === 'ejecutado' || e.status === 'ejecutada')
+    );
     
-    const experts = this.state.db.users.filter(u => u.role !== 'consultant');
+    const experts = streamUsers.filter(u => u.role !== 'consultant');
     const expertHours = {};
     experts.forEach(exp => {
       expertHours[exp.name] = 0;
@@ -10258,15 +10312,16 @@ const app = {
       modal.classList.remove('hidden');
     }
     
-    // Fill tutor options select
+    // Fill tutor options select (filtered by active admin stream)
     const select = document.getElementById('new-member-tutor');
     if (select) {
       select.innerHTML = '';
-      const tutors = this.state.db.users.filter(u => u.role === 'tutor' || u.role === 'senior');
+      const streamUsers = this.getStreamUsers ? this.getStreamUsers() : this.state.db.users;
+      const tutors = streamUsers.filter(u => u.role === 'tutor' || u.role === 'senior');
       tutors.forEach(t => {
         const opt = document.createElement('option');
         opt.value = t.id;
-        opt.innerText = `${t.name} (${t.role === 'senior' ? 'Senior' : 'Tutor'})`;
+        opt.innerText = `${t.name} (${t.sub_team ? t.sub_team : (t.role === 'senior' ? 'Senior' : 'Tutor')})`;
         select.appendChild(opt);
       });
     }
@@ -10396,14 +10451,19 @@ const app = {
     const newId = `u-${Math.random().toString(36).substr(2, 9)}`;
     const initials = name.split(' ').map(n => n[0]).join('').toUpperCase().substr(0, 2);
     
+    const activeStream = this.getUserStream ? this.getUserStream(this.state.activeUser) : 'finance';
+    const isFoStream = activeStream === 'front_office';
     const newMember = {
       id: newId,
       name: name,
+      nombre: name,
       email: email,
       password: "password",
       avatar_initials: initials,
       rol: selectedRole,
-      role: selectedRole === 'SENIOR' ? 'senior' : (selectedRole === 'TUTOR' ? 'tutor' : 'consultant')
+      role: selectedRole === 'SENIOR' ? 'senior' : (selectedRole === 'TUTOR' ? 'tutor' : 'consultant'),
+      stream_id: activeStream,
+      sub_team: isFoStream ? 'TRADING' : null
     };
 
     let tutorId = null;
@@ -10447,16 +10507,16 @@ const app = {
         title: `Arrival of ${name}`,
         type: "llegada",
         junior_id: newId,
-        expert_id: "USR-LUANA",
+        expert_id: isFoStream ? "USR-FO-LAURA" : "USR-LUANA",
         block_day: newMember.entry_date,
         time_start: "09:30",
         time_end: "10:30",
         planned_minutes: 60,
         executed_minutes: null,
         status: "aprobado",
-        block_reason: `First day of Junior ${name} entry to the Finance & PL team.`,
+        block_reason: `First day of Junior ${name} entry to the ${isFoStream ? 'Front Office / Trading' : 'Finance & PL'} team.`,
         week_number: 1,
-        organizador_id: "USR-LUANA",
+        organizador_id: isFoStream ? "USR-FO-LAURA" : "USR-LUANA",
         estado_confirmacion: "FIXED",
         bloqueado_edicion: true
       };
@@ -10470,8 +10530,13 @@ const app = {
     
     this.showToast(`Contributor ${name} successfully registered.`);
     this.closeAddMemberModal();
-    this.renderTeamTable();
-    this.renderAdminView();
+    if (isFoStream) {
+      if (this.renderFrontOfficeAdminView) this.renderFrontOfficeAdminView();
+      if (this.renderFoTeamTable) this.renderFoTeamTable();
+    } else {
+      this.renderTeamTable();
+      this.renderAdminView();
+    }
  
     if (selectedRole === 'JUNIOR' && tutorId) {
       const tutor = this.state.db.users.find(u => u.id === tutorId);
@@ -10500,7 +10565,8 @@ const app = {
     if (!container) return;
     container.innerHTML = ''; // Limpiar filas anteriores
     
-    this.state.db.users.forEach(user => {
+    const streamUsers = this.getStreamUsers ? this.getStreamUsers() : this.state.db.users;
+    streamUsers.forEach(user => {
       const row = document.createElement('tr');
       row.className = "border-b border-gray-100 hover:bg-gray-50 transition-colors";
       
@@ -10536,7 +10602,7 @@ const app = {
       let tutorCell = '';
       if (currentRole === 'JUNIOR') {
         const currentTutorId = this.state.db.tutor_junior_mapping[user.id] || '';
-        const tutorsList = this.state.db.users.filter(u => u.role === 'tutor' || u.role === 'senior');
+        const tutorsList = streamUsers.filter(u => u.role === 'tutor' || u.role === 'senior');
         tutorCell = `
           <select id="tutor-select-${user.id}" class="bg-gray-50 border border-gray-300 rounded-md p-1.5 text-xs focus:ring-pink-500 team-role-select" style="max-width: 150px;">
             <option value="" ${currentTutorId === '' ? 'selected' : ''}>Unassigned</option>
@@ -10816,7 +10882,8 @@ const app = {
       viewer.className = 'eval-detail-viewer-empty';
     }
 
-    let intentos = this.state.db.historial_evaluaciones || [];
+    const streamUserIds = new Set((this.getStreamUsers ? this.getStreamUsers() : this.state.db.users).map(u => u.id));
+    let intentos = (this.state.db.historial_evaluaciones || []).filter(h => streamUserIds.has(h.usuario_id));
     if (this.state.inspectedUser) {
       intentos = intentos.filter(h => h.usuario_id === this.state.inspectedUser.id);
     }
@@ -13216,5 +13283,8 @@ document.addEventListener('DOMContentLoaded', () => {
   app.init();
 });
 
-// Bind app globally to avoid scoping issues with inline HTML event handlers
+// Bind app and shared onboarding catalogs globally to avoid scoping issues with inline handlers & stream modules
 window.app = app;
+window.tablasOnboardingGlobal = tablasOnboardingGlobal;
+window.mxlearnOnboardingModules = mxlearnOnboardingModules;
+window.onboardingItemUrls = onboardingItemUrls;

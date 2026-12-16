@@ -195,17 +195,29 @@ async function initDatabase() {
       avg_score INTEGER,
       status TEXT,
       progreso_mallas_json TEXT,
-      entry_date TEXT
+      entry_date TEXT,
+      stream_id TEXT DEFAULT 'finance',
+      sub_team TEXT
     )
   `);
 
-  // Run dynamic schema migration to ensure entry_date exists in live databases
-  try {
-    const alterSql = useSqlite ? `ALTER TABLE users ADD COLUMN entry_date TEXT` : `ALTER TABLE users ADD COLUMN IF NOT EXISTS entry_date TEXT`;
-    await db.exec(alterSql);
-  } catch (err) {
-    // Column already exists
+  // Run dynamic schema migration to ensure entry_date, stream_id, sub_team exist in live databases
+  const userExtraCols = [
+    { col: 'entry_date', type: 'TEXT' },
+    { col: 'stream_id', type: "TEXT DEFAULT 'finance'" },
+    { col: 'sub_team', type: 'TEXT' }
+  ];
+  for (const c of userExtraCols) {
+    try {
+      const alterSql = useSqlite ? `ALTER TABLE users ADD COLUMN ${c.col} ${c.type}` : `ALTER TABLE users ADD COLUMN IF NOT EXISTS ${c.col} ${c.type}`;
+      await db.exec(alterSql);
+    } catch (err) {
+      // Column already exists
+    }
   }
+  try {
+    await db.exec(`UPDATE users SET stream_id = 'finance' WHERE stream_id IS NULL OR stream_id = ''`);
+  } catch (err) {}
 
   // Create Tutor Junior Mapping table
   await db.exec(`
@@ -532,13 +544,55 @@ async function initDatabase() {
     console.error('Failed to migrate entry_dates for existing users:', err.message);
   }
 
+  // Ensure Front Office / Trading team + InternFO@murex.com exist in database
+  try {
+    const foUsers = require('./frontOfficeUsers');
+    for (const fu of foUsers) {
+      const existing = await db.get("SELECT id, password, role, rol, stream_id, sub_team FROM users WHERE id = ? OR LOWER(email) = LOWER(?)", [fu.id, fu.email]);
+      if (!existing) {
+        await db.run(
+          `INSERT INTO users (id, name, nombre, email, password, role, rol, avatar_initials, current_week, avg_score, status, progreso_mallas_json, entry_date, stream_id, sub_team)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            fu.id, fu.name, fu.nombre, fu.email, fu.password, fu.role, fu.rol,
+            fu.avatar_initials, fu.current_week || 1, fu.avg_score || 0,
+            fu.status || 'on_track', '[]', fu.entry_date || null,
+            'front_office', fu.sub_team || 'TRADING'
+          ]
+        );
+      } else {
+        await db.run(
+          `UPDATE users SET stream_id = 'front_office', sub_team = COALESCE(NULLIF(sub_team, ''), ?) WHERE id = ?`,
+          [fu.sub_team || 'TRADING', existing.id]
+        );
+      }
+    }
+    const existingFoMap = await db.get("SELECT junior_id FROM tutor_junior_mapping WHERE junior_id = 'USR-FO-INTERN'");
+    if (!existingFoMap) {
+      await db.run(`INSERT INTO tutor_junior_mapping (junior_id, tutor_id) VALUES ('USR-FO-INTERN', 'USR-FO-NICOLAS-V')`);
+    }
+    const existingFoProg = await db.get("SELECT user_id FROM consultant_progress WHERE user_id = 'USR-FO-INTERN'");
+    if (!existingFoProg) {
+      await db.run(
+        `INSERT INTO consultant_progress (user_id, completed_weeks_json, checklist_states_json, test_scores_json, test_attempts_json, test_times_json, deliverables_json, comments_json, game_scores_json, quiz_spent_json)
+         VALUES ('USR-FO-INTERN', '[]', '{}', '{}', '{}', '{}', '{}', '{}', '{}', '{}')`
+      );
+    }
+    console.log('Front Office team (23 members + InternFO@murex.com) synced successfully.');
+  } catch (err) {
+    console.error('Error auto-syncing Front Office users:', err.message);
+  }
+
   // Ensure all JUNIORs have a "Llegada" event on their entry date at 09:30
   try {
-    const juniors = await db.all("SELECT id, name, entry_date FROM users WHERE rol = 'JUNIOR' AND entry_date IS NOT NULL AND entry_date != ''");
+    const juniors = await db.all("SELECT id, name, entry_date, stream_id FROM users WHERE rol = 'JUNIOR' AND entry_date IS NOT NULL AND entry_date != ''");
     for (const jr of juniors) {
       const eventId = `ev-llegada-${jr.id}`;
       const existingEvent = await db.get("SELECT id FROM calendar_events WHERE id = ?", [eventId]);
       if (!existingEvent) {
+        const isFo = jr.stream_id === 'front_office';
+        const managerId = isFo ? 'USR-FO-LAURA' : 'USR-LUANA';
+        const teamLabel = isFo ? 'Front Office / Trading' : 'Finance & PL';
         await db.run(
           `INSERT INTO calendar_events (id, title, type, junior_id, expert_id, block_day, time_start, time_end, planned_minutes, status, block_reason, week_number, organizador_id, estado_confirmacion, bloqueado_edicion)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -547,17 +601,17 @@ async function initDatabase() {
             `Llegada de ${jr.name}`,
             'llegada',
             jr.id,
-            'USR-LUANA',
+            managerId,
             jr.entry_date,
             '09:30',
             '10:30',
             60,
             'aprobado',
-            `Primer día de ingreso del Junior ${jr.name} al equipo de Finance & PL.`,
+            `Primer día de ingreso del Junior ${jr.name} al equipo de ${teamLabel}.`,
             1,
-            'USR-LUANA',
+            managerId,
             'FIXED',
-            true
+            useSqlite ? 1 : true
           ]
         );
         console.log(`Created arrival event for ${jr.name} on ${jr.entry_date}`);
@@ -716,6 +770,8 @@ app.get('/api/db', async (req, res) => {
     // Format users with progress parsing
     const formattedUsers = users.map(u => ({
       ...u,
+      stream_id: u.stream_id || 'finance',
+      sub_team: u.sub_team || null,
       progreso_mallas: safeJsonParse(u.progreso_mallas_json, [])
     }));
 
@@ -782,10 +838,11 @@ app.post('/api/db/save', async (req, res) => {
   if (data.users) {
     data.users = data.users.filter(u => u && u.id != null && u.email != null);
   }
-
-  if (initPromise) {
-    await initPromise;
+  if (!data.users || data.users.length === 0) {
+    return res.status(400).json({ error: 'Refusing to save empty users list.' });
   }
+
+  await ensureDatabaseInitialized();
   if (!pool && !sqliteDb) {
     return res.status(500).json({ error: 'Database is not initialized.' });
   }
@@ -795,9 +852,9 @@ app.post('/api/db/save', async (req, res) => {
       try {
         const tx = sqliteDb.transaction(() => {
           sqliteDb.prepare('DELETE FROM users').run();
-          const stmtUser = sqliteDb.prepare(`INSERT INTO users (id, name, nombre, email, password, role, rol, avatar_initials, current_week, avg_score, status, progreso_mallas_json, entry_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+          const stmtUser = sqliteDb.prepare(`INSERT INTO users (id, name, nombre, email, password, role, rol, avatar_initials, current_week, avg_score, status, progreso_mallas_json, entry_date, stream_id, sub_team) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
           for (const u of data.users) {
-            stmtUser.run(u.id, u.name, u.nombre || u.name, u.email, u.password, u.role, u.rol, u.avatar_initials, u.current_week || u.semana_actual, u.avg_score, u.status, JSON.stringify(u.progreso_mallas || []), u.entry_date || null);
+            stmtUser.run(u.id, u.name, u.nombre || u.name, u.email, u.password, u.role, u.rol, u.avatar_initials, u.current_week || u.semana_actual, u.avg_score, u.status, JSON.stringify(u.progreso_mallas || []), u.entry_date || null, u.stream_id || 'finance', u.sub_team || null);
           }
 
           sqliteDb.prepare('DELETE FROM tutor_junior_mapping').run();
@@ -941,9 +998,9 @@ app.post('/api/db/save', async (req, res) => {
       await txDb.exec('DELETE FROM users');
       for (const u of data.users) {
         await txDb.run(
-          `INSERT INTO users (id, name, nombre, email, password, role, rol, avatar_initials, current_week, avg_score, status, progreso_mallas_json, entry_date) 
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
-          [u.id, u.name, u.nombre || u.name, u.email, u.password, u.role, u.rol, u.avatar_initials, u.current_week || u.semana_actual, u.avg_score, u.status, JSON.stringify(u.progreso_mallas || []), u.entry_date || null]
+          `INSERT INTO users (id, name, nombre, email, password, role, rol, avatar_initials, current_week, avg_score, status, progreso_mallas_json, entry_date, stream_id, sub_team) 
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+          [u.id, u.name, u.nombre || u.name, u.email, u.password, u.role, u.rol, u.avatar_initials, u.current_week || u.semana_actual, u.avg_score, u.status, JSON.stringify(u.progreso_mallas || []), u.entry_date || null, u.stream_id || 'finance', u.sub_team || null]
         );
       }
 

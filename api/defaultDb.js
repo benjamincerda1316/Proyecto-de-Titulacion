@@ -1,4 +1,6 @@
-module.exports = {
+const frontOfficeUsers = require('./frontOfficeUsers');
+
+const defaultDb = {
   "users": [
     {
       "id": "USR-VALENTINA",
@@ -1055,3 +1057,26 @@ module.exports = {
     { "id": 8, "title": "Placeholder 7", "instructor_id": "", "date": "", "time_start": "10:00", "time_end": "11:00" }
   ]
 };
+
+defaultDb.users = defaultDb.users.map(u => ({ ...u, stream_id: u.stream_id || 'finance', sub_team: u.sub_team || null }));
+frontOfficeUsers.forEach(fu => {
+  if (!defaultDb.users.some(u => u.id === fu.id || u.email.toLowerCase() === fu.email.toLowerCase())) {
+    defaultDb.users.push({ ...fu, progreso_mallas_json: '[]', progreso_mallas: [] });
+  }
+});
+defaultDb.tutor_junior_mapping['USR-FO-INTERN'] = 'USR-FO-NICOLAS-V';
+if (!defaultDb.consultant_progress['USR-FO-INTERN']) {
+  defaultDb.consultant_progress['USR-FO-INTERN'] = {
+    completed_weeks: [],
+    checklist_states: {},
+    test_scores: {},
+    test_attempts: {},
+    test_times: {},
+    deliverables: {},
+    comments: {},
+    game_scores: {},
+    quiz_spent: {}
+  };
+}
+
+module.exports = defaultDb;

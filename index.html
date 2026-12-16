@@ -25,7 +25,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
   <!-- Custom Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 
 <body>
@@ -75,7 +75,7 @@
                 style="height: 48px; margin-bottom: 12px; display: inline-block;">
               <div class="login-logo" style="margin-top: 5px;"><span class="logo-accent">MX</span>Board</div>
               <h2>Welcome to the Tracker</h2>
-              <p>Monitoring of Murex Chile's Finance & PL technical onboarding</p>
+              <p>Monitoring of Murex Chile's technical onboarding · Finance &amp; PL · Front Office</p>
             </div>
 
             <form id="login-form" onsubmit="app.handleLogin(event)">
@@ -83,7 +83,7 @@
                 <label for="login-email">Email Address</label>
                 <div class="input-wrapper">
                   <i class="ti ti-mail"></i>
-                  <input type="email" id="login-email" required placeholder="correo@murex.cl">
+                  <input type="email" id="login-email" required placeholder="correo@murex.com">
                 </div>
               </div>
 
@@ -2885,6 +2885,472 @@
         </div>
       </section>
 
+      <!-- 3B. FRONT OFFICE CONSULTANT VIEW (Videos & Calendar Only) -->
+      <section id="view-fo-consultant" class="view-section">
+        <div class="container">
+
+          <!-- FO Hero Header -->
+          <div class="hero-card glass-card animate-fade-in">
+            <div class="hero-left">
+              <span class="phase-pill"><i class="ti ti-trending-up"></i> Front Office / Trading Stream</span>
+              <h1 id="fo-welcome-title">Hello, Intern FO</h1>
+              <p id="fo-assigned-tutor-label">Your Front Office onboarding program: Masterclasses &amp; Core Videos (Weeks 1–2) followed by Murex Mandatory Onboarding (Weeks 3–6).</p>
+
+              <!-- Progress Container -->
+              <div class="progress-container">
+                <div class="progress-label">
+                  <span>Videos &amp; Onboarding Progress</span>
+                  <span id="fo-progress-text">0 of 32 items completed (0%)</span>
+                </div>
+                <div class="progress-track">
+                  <div class="progress-fill" id="fo-progress-fill" style="width: 0%;"></div>
+                </div>
+              </div>
+
+              <!-- Compact Breakdown Pills -->
+              <div class="fo-hero-stats-row">
+                <span class="fo-hero-stat-pill"><i class="ti ti-player-play"></i> FO Core Videos (W1–W2): <strong id="fo-stat-core-videos">0/10</strong></span>
+                <span class="fo-hero-stat-pill"><i class="ti ti-presentation"></i> Masterclasses (D1–D8): <strong id="fo-stat-sessions">0/15</strong></span>
+                <span class="fo-hero-stat-pill"><i class="ti ti-shield-check"></i> Mandatory Onboarding (W3–W6): <strong id="fo-stat-mandatory">0/22</strong></span>
+              </div>
+            </div>
+
+            <div class="hero-right">
+              <div class="score-circular-wrapper">
+                <svg class="progress-ring" width="120" height="120">
+                  <circle class="progress-ring__circle-bg" stroke="rgba(255, 255, 255, 0.15)" stroke-width="8"
+                    fill="transparent" r="50" cx="60" cy="60" />
+                  <circle id="fo-score-ring" class="progress-ring__circle" stroke="#ffffff" stroke-width="8"
+                    fill="transparent" r="50" cx="60" cy="60" stroke-dasharray="314.16" stroke-dashoffset="314.16" />
+                </svg>
+                <div class="score-ring-content">
+                  <span class="score-val" id="fo-ring-percent">0%</span>
+                  <span class="score-lbl">Completed</span>
+                </div>
+              </div>
+              <div class="status-indicator-badge">
+                <i class="ti ti-video"></i> Videos &amp; Calendar
+              </div>
+            </div>
+          </div>
+
+          <!-- FO Junior Tabs (ONLY 2 TABS: Videos & Calendar) -->
+          <div class="junior-tabs-container animate-fade-in">
+            <button id="fo-tab-videos" class="junior-tab-btn active" onclick="app.switchFoJuniorTab('videos')">
+              <i class="ti ti-video"></i> Videos &amp; Onboarding
+            </button>
+            <button id="fo-tab-calendar" class="junior-tab-btn" onclick="app.switchFoJuniorTab('calendar')">
+              <i class="ti ti-calendar-event"></i> Calendar &amp; Schedule (Day 1–8)
+            </button>
+          </div>
+
+          <!-- FO Junior Pane 1: Videos & Onboarding -->
+          <div id="fo-pane-videos" class="junior-view-pane active">
+            <div class="fo-phase-switcher">
+              <button id="fo-vphase-btn-videos" class="fo-phase-btn active" onclick="app.switchFoVideoPhase('videos')">
+                <i class="ti ti-player-play"></i> Front Office Core E-Learnings <span class="fo-phase-tag">10 Modules</span>
+              </button>
+              <button id="fo-vphase-btn-masterclasses" class="fo-phase-btn" onclick="app.switchFoVideoPhase('masterclasses')">
+                <i class="ti ti-presentation"></i> Masterclasses &amp; Tutor Sessions <span class="fo-phase-tag">Days 1–8</span>
+              </button>
+              <button id="fo-vphase-btn-mandatory" class="fo-phase-btn" onclick="app.switchFoVideoPhase('mandatory')">
+                <i class="ti ti-shield-check"></i> Murex Mandatory Onboarding <span class="fo-phase-tag">Weeks 3–6</span>
+              </button>
+            </div>
+
+            <!-- Subtab 1: ONLY Front Office Core E-Learnings (10 Modules) -->
+            <div id="fo-vphase-pane-videos">
+              <div class="card glass-card" style="padding: 24px;">
+                <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; border-bottom: 1px solid var(--neutral-border); padding-bottom: 14px; margin-bottom: 16px;">
+                  <div>
+                    <h2 style="margin: 0;"><i class="ti ti-player-play" style="color: var(--primary);"></i> Front Office Core E-Learnings (10 Modules)</h2>
+                    <p style="margin: 4px 0 0 0; font-size: 0.84rem; color: var(--neutral-muted);">Complete these 10 Front Office induction videos alongside your Day 1–8 tutor masterclasses.</p>
+                  </div>
+                  <span id="fo-core-videos-progress-badge" class="induction-badge ok">0 / 10 Completed (0%)</span>
+                </div>
+                <div id="fo-core-videos-container"></div>
+              </div>
+            </div>
+
+            <!-- Subtab 2: ONLY Masterclasses & Tutor Sessions -->
+            <div id="fo-vphase-pane-masterclasses" style="display: none;">
+              <div class="card glass-card" style="padding: 24px;">
+                <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; border-bottom: 1px solid var(--neutral-border); padding-bottom: 14px; margin-bottom: 16px;">
+                  <div>
+                    <h2 style="margin: 0;">Front Office Masterclasses &amp; Tutor Sessions (Days 1–8)</h2>
+                    <p style="margin: 4px 0 0 0; font-size: 0.84rem; color: var(--neutral-muted);">Live sessions led by Front Office desk tutors. Completion is marked directly by your tutors once each class is delivered.</p>
+                  </div>
+                  <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <span id="fo-masterclasses-progress-badge" class="induction-badge ok">0 / 16 Attended (0%)</span>
+                    <button class="btn btn-outline btn-xs" onclick="app.switchFoJuniorTab('calendar')">View Full Day-by-Day Schedule</button>
+                  </div>
+                </div>
+                <div id="fo-phase1-masterclasses-summary" class="fo-mc-mini-grid"></div>
+              </div>
+            </div>
+
+            <!-- Subtab 3: ONLY Murex Mandatory Onboarding (Weeks 3-6) -->
+            <div id="fo-vphase-pane-mandatory" style="display: none;">
+              <div class="card glass-card" style="padding: 24px;">
+                <div class="section-header" style="border-bottom: 1px solid var(--neutral-border); padding-bottom: 14px; margin-bottom: 18px;">
+                  <h2 style="margin: 0;"><i class="ti ti-shield-check" style="color: var(--primary);"></i> Murex Mandatory Onboarding (Weeks 3–6)</h2>
+                  <p style="margin: 4px 0 0 0; font-size: 0.84rem; color: var(--neutral-muted);">Corporate Murex onboarding sessions, platforms and compliance milestones scheduled for Weeks 3 to 6 in Front Office.</p>
+                </div>
+                <div id="fo-mandatory-tables-container" style="display: flex; flex-direction: column; gap: 22px;"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- FO Junior Pane 2: Calendar & Schedule -->
+          <div id="fo-pane-calendar" class="junior-view-pane">
+            <div class="session-tabs-container animate-fade-in" style="margin-bottom: 18px;">
+              <button class="session-tab-btn active" id="fo-cal-subtab-days" onclick="app.switchFoCalendarSubtab('days')">
+                <i class="ti ti-calendar-stats"></i> Induction Schedule (Day 1 – Day 8)
+              </button>
+              <button class="session-tab-btn" id="fo-cal-subtab-monthly" onclick="app.switchFoCalendarSubtab('monthly')">
+                <i class="ti ti-calendar"></i> Monthly Calendar
+              </button>
+              <button class="session-tab-btn" id="fo-cal-subtab-request" onclick="app.switchFoCalendarSubtab('request')">
+                <i class="ti ti-calendar-plus"></i> Request Tutor Session
+              </button>
+            </div>
+
+            <!-- Subtab 1: Phase 1 Days -> Selected Day Schedule -> Phase 2 Weeks 3-6 -->
+            <div id="fo-cal-pane-days">
+              <div id="fo-junior-phase1-container" style="margin-bottom: 18px;"></div>
+              <div id="fo-junior-days-board" class="fo-days-board" style="margin-bottom: 22px;"></div>
+              <div id="fo-junior-phase2-container"></div>
+            </div>
+
+            <!-- Subtab 2: Monthly Calendar -->
+            <div id="fo-cal-pane-monthly" style="display: none;">
+              <div class="card glass-card">
+                <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                  <div>
+                    <h2><i class="ti ti-calendar"></i> Front Office Monthly Calendar</h2>
+                    <p>Your confirmed masterclasses and extra tutoring sessions.</p>
+                  </div>
+                  <div style="display: flex; gap: 8px; align-items: center;">
+                    <button class="btn btn-outline btn-xs" onclick="app.foChangeMonth(-1, 'fo-junior-monthly-grid', 'fo-junior-month-display', 'junior')"><i class="ti ti-chevron-left"></i> Prev</button>
+                    <span id="fo-junior-month-display" style="font-weight: 600; font-size: 0.9rem;">August 2026</span>
+                    <button class="btn btn-outline btn-xs" onclick="app.foChangeMonth(1, 'fo-junior-monthly-grid', 'fo-junior-month-display', 'junior')">Next <i class="ti ti-chevron-right"></i></button>
+                  </div>
+                </div>
+                <div class="calendar-grid" id="fo-junior-monthly-grid"></div>
+              </div>
+            </div>
+
+            <!-- Subtab 3: Request Tutor Session -->
+            <div id="fo-cal-pane-request" style="display: none;">
+              <div class="card glass-card" style="max-width: 600px; margin: 0 auto;">
+                <div class="card-header">
+                  <h3 class="card-title"><i class="ti ti-calendar-plus"></i> Request Front Office Tutor Session</h3>
+                </div>
+                <p style="font-size: 0.82rem; color: var(--neutral-muted); margin-top: 6px;">Schedule an additional Q&amp;A or follow-up session with any Front Office tutor or Laura Borrero.</p>
+                <form id="fo-support-request-form" onsubmit="app.handleFoRequestSupport(event)" style="margin-top: 16px;">
+                  <div class="form-group">
+                    <label for="fo-support-expert">Front Office Tutor / Admin</label>
+                    <select id="fo-support-expert" class="form-select" required style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--neutral-border); background:var(--neutral-light);"></select>
+                  </div>
+                  <div class="form-group">
+                    <label for="fo-support-topic">Session Topic</label>
+                    <input type="text" id="fo-support-topic" required placeholder="e.g., Market Data Curves / Simulation Q&A" style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--neutral-border); background:var(--neutral-light);">
+                  </div>
+                  <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
+                    <div class="form-group">
+                      <label for="fo-support-date">Date</label>
+                      <input type="date" id="fo-support-date" required style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--neutral-border); background:var(--neutral-light);">
+                    </div>
+                    <div class="form-group">
+                      <label for="fo-support-time">Start Time</label>
+                      <input type="time" id="fo-support-time" required value="10:00" style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--neutral-border); background:var(--neutral-light);">
+                    </div>
+                    <div class="form-group">
+                      <label for="fo-support-duration">Duration</label>
+                      <select id="fo-support-duration" style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--neutral-border); background:var(--neutral-light);">
+                        <option value="30">30 min</option>
+                        <option value="60" selected>1 hour</option>
+                        <option value="90">1.5 hours</option>
+                        <option value="120">2 hours</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label for="fo-support-notes">Notes / Questions</label>
+                    <textarea id="fo-support-notes" rows="3" placeholder="Optional details for the tutor..." style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--neutral-border); background:var(--neutral-light);"></textarea>
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-block"><i class="ti ti-send"></i> Send Session Request</button>
+                </form>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- 3C. FRONT OFFICE ADMIN (LAURA) & TUTOR VIEW -->
+      <section id="view-fo-admin" class="view-section">
+        <div class="container">
+
+          <!-- Header -->
+          <div class="admin-header-row animate-fade-in">
+            <div>
+              <span class="admin-badge" id="fo-admin-role-badge"><i class="ti ti-shield-check"></i> Front Office Admin Panel</span>
+              <h1 id="fo-admin-welcome-title">Welcome, Laura Borrero</h1>
+              <p id="fo-admin-welcome-subtitle">Manage Front Office / Trading newcomers, video progress, Day 1–8 schedule, and team tutors.</p>
+            </div>
+            <div class="admin-header-actions">
+              <button id="btn-fo-admin-register" class="btn btn-primary" onclick="app.openAddMemberModal()">
+                <i class="ti ti-user-plus"></i> Register FO Member
+              </button>
+            </div>
+          </div>
+
+          <!-- FO Admin Tabs -->
+          <div class="admin-tabs-container animate-fade-in">
+            <button id="fo-admin-tab-tracking" class="admin-tab-btn active" onclick="app.switchFoAdminTab('tracking')">
+              <i class="ti ti-video"></i> Videos &amp; Onboarding Tracking
+            </button>
+            <button id="fo-admin-tab-calendar" class="admin-tab-btn" onclick="app.switchFoAdminTab('calendar')">
+              <i class="ti ti-calendar-event"></i> Calendar &amp; Day 1–8 Schedule
+            </button>
+            <button id="fo-admin-tab-team" class="admin-tab-btn" onclick="app.switchFoAdminTab('team')">
+              <i class="ti ti-users-group"></i> Front Office Team
+            </button>
+          </div>
+
+          <!-- FO Admin Pane 1: Videos & Onboarding Tracking -->
+          <div id="fo-admin-pane-tracking" class="admin-view-pane active">
+            <div class="metrics-grid">
+              <div class="metric-card glass-card">
+                <div class="metric-card-header"><span>FO Newcomers</span><i class="ti ti-users"></i></div>
+                <div class="metric-card-value" id="fo-kpi-newcomers">1</div>
+                <div class="metric-card-footer"><span>Active in Front Office stream</span></div>
+              </div>
+              <div class="metric-card glass-card">
+                <div class="metric-card-header"><span>FO Core Videos (W1–W2)</span><i class="ti ti-player-play"></i></div>
+                <div class="metric-card-value" id="fo-kpi-core-pct">0%</div>
+                <div class="metric-card-footer"><span>Average across 10 FO modules</span></div>
+              </div>
+              <div class="metric-card glass-card">
+                <div class="metric-card-header"><span>Mandatory Onboarding (W3–W6)</span><i class="ti ti-shield-check"></i></div>
+                <div class="metric-card-value" id="fo-kpi-mand-pct">0%</div>
+                <div class="metric-card-footer"><span>22 Murex corporate milestones</span></div>
+              </div>
+              <div class="metric-card glass-card">
+                <div class="metric-card-header"><span>Masterclasses (Day 1–8)</span><i class="ti ti-presentation"></i></div>
+                <div class="metric-card-value" id="fo-kpi-sessions-pct">0%</div>
+                <div class="metric-card-footer"><span>Average tutor sessions attended</span></div>
+              </div>
+            </div>
+
+            <div class="dashboard-grid admin-inspector-layout">
+              <div class="dashboard-main-col">
+                <div class="card glass-card">
+                  <div class="card-header">
+                    <h3 class="card-title"><i class="ti ti-user-star"></i> Front Office Newcomers</h3>
+                  </div>
+                  <div class="consultant-table-container">
+                    <table class="consultant-table">
+                      <thead>
+                        <tr>
+                          <th>Newcomer</th>
+                          <th>Overall Progress</th>
+                          <th>FO Videos (W1–W2)</th>
+                          <th>Mandatory (W3–W6)</th>
+                          <th>Assigned Tutor</th>
+                          <th>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody id="fo-admin-trainees-tbody"></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              <div class="dashboard-side-col">
+                <div class="card glass-card">
+                  <div class="card-empty-state" id="fo-inspector-empty">
+                    <i class="ti ti-id-badge"></i>
+                    <h3>FO Newcomer Inspector</h3>
+                    <p>Select a Front Office newcomer on the left to inspect their video &amp; masterclass completion.</p>
+                  </div>
+                  <div class="inspector-content hidden" id="fo-inspector-active">
+                    <div class="inspector-user-header">
+                      <div class="inspector-avatar" id="fo-insp-avatar">IF</div>
+                      <div class="inspector-user-info">
+                        <h3 id="fo-insp-name">Intern FO</h3>
+                        <p id="fo-insp-email">InternFO@murex.com</p>
+                      </div>
+                      <div class="inspector-user-score-badge" id="fo-insp-pct">0%</div>
+                    </div>
+                    <div class="inspector-tabs-container">
+                      <button class="inspector-tab-btn active" id="fo-insp-tab-fo_videos" onclick="app.switchFoInspectTab('fo_videos')"><i class="ti ti-player-play"></i> FO Videos (10)</button>
+                      <button class="inspector-tab-btn" id="fo-insp-tab-sessions" onclick="app.switchFoInspectTab('sessions')"><i class="ti ti-presentation"></i> Day 1–8 Sessions</button>
+                      <button class="inspector-tab-btn" id="fo-insp-tab-mandatory" onclick="app.switchFoInspectTab('mandatory')"><i class="ti ti-shield-check"></i> Mandatory (W3–W6)</button>
+                    </div>
+                    <div id="fo-inspector-body" style="margin-top: 12px;"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- FO Admin Pane 2: Calendar & Day 1-8 Schedule -->
+          <div id="fo-admin-pane-calendar" class="admin-view-pane" style="display: none;">
+            <div class="session-tabs-container animate-fade-in" style="margin-bottom: 18px;">
+              <button class="session-tab-btn active" id="fo-admin-cal-subtab-days" onclick="app.switchFoAdminCalendarSubtab('days')">
+                <i class="ti ti-calendar-stats"></i> Day 1–8 Master Schedule
+              </button>
+              <button class="session-tab-btn" id="fo-admin-cal-subtab-monthly" onclick="app.switchFoAdminCalendarSubtab('monthly')">
+                <i class="ti ti-calendar"></i> Monthly Calendar
+              </button>
+              <button class="session-tab-btn" id="fo-admin-cal-subtab-schedule" onclick="app.switchFoAdminCalendarSubtab('schedule')">
+                <i class="ti ti-calendar-plus"></i> Schedule Session
+              </button>
+              <button class="session-tab-btn" id="fo-admin-cal-subtab-pending" onclick="app.switchFoAdminCalendarSubtab('pending')">
+                <i class="ti ti-clock"></i> Pending Requests
+              </button>
+            </div>
+
+            <!-- Subtab 1: Phase 1 Days -> Selected Day Schedule -> Phase 2 Weeks 3-6 -->
+            <div id="fo-admin-cal-pane-days">
+              <div style="display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 14px; margin-bottom: 14px; background: #fff; padding: 12px 16px; border-radius: 10px; border: 1px solid var(--neutral-border);">
+                <div style="display: inline-flex; align-items: center; gap: 8px; margin-right: auto;">
+                  <label for="fo-schedule-target-junior" style="font-size: 0.82rem; font-weight: 700; color: var(--neutral-dark);">Tracking Newcomer:</label>
+                  <select id="fo-schedule-target-junior" class="fo-mini-select" onchange="app.setFoScheduleTargetJunior(this.value)"></select>
+                </div>
+                <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: var(--neutral-dark); cursor: pointer;">
+                  <input type="checkbox" onchange="app.toggleFoAdminMySessions(this.checked)"> Only My Assigned Sessions
+                </label>
+              </div>
+              <div id="fo-admin-phase1-container" style="margin-bottom: 18px;"></div>
+              <div id="fo-admin-days-board" class="fo-days-board" style="margin-bottom: 22px;"></div>
+              <div id="fo-admin-phase2-container"></div>
+            </div>
+
+            <!-- Subtab 2: Monthly Calendar -->
+            <div id="fo-admin-cal-pane-monthly" style="display: none;">
+              <div class="card glass-card">
+                <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                  <div>
+                    <h2><i class="ti ti-calendar"></i> Front Office Monthly Calendar</h2>
+                    <p>Scheduled sessions and support requests for Front Office.</p>
+                  </div>
+                  <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+                    <div id="fo-admin-cal-junior-filter-box" style="display: flex; gap: 8px; align-items: center;">
+                      <label for="fo-manager-cal-junior-select" style="font-size: 0.82rem; font-weight: 600;">Newcomer:</label>
+                      <select id="fo-manager-cal-junior-select" onchange="app.foChangeManagerCalendarJunior(this.value)" style="padding: 6px 10px; border-radius: 6px; border: 1px solid var(--neutral-border); background: #fff;"></select>
+                    </div>
+                    <button class="btn btn-outline btn-xs" onclick="app.foChangeMonth(-1, 'fo-admin-monthly-grid', 'fo-admin-month-display', app.state.activeUser && app.state.activeUser.role === 'admin' ? 'manager' : 'expert')"><i class="ti ti-chevron-left"></i> Prev</button>
+                    <span id="fo-admin-month-display" style="font-weight: 600; font-size: 0.9rem;">August 2026</span>
+                    <button class="btn btn-outline btn-xs" onclick="app.foChangeMonth(1, 'fo-admin-monthly-grid', 'fo-admin-month-display', app.state.activeUser && app.state.activeUser.role === 'admin' ? 'manager' : 'expert')">Next <i class="ti ti-chevron-right"></i></button>
+                  </div>
+                </div>
+                <div class="calendar-grid" id="fo-admin-monthly-grid"></div>
+              </div>
+            </div>
+
+            <!-- Subtab 3: Schedule Session -->
+            <div id="fo-admin-cal-pane-schedule" style="display: none;">
+              <div class="card glass-card" style="max-width: 620px; margin: 0 auto;">
+                <div class="card-header">
+                  <h3 class="card-title"><i class="ti ti-calendar-plus"></i> Schedule Front Office Session</h3>
+                </div>
+                <form id="fo-admin-schedule-form" onsubmit="app.handleFoAdminScheduleSession(event)" style="margin-top: 16px;">
+                  <div class="form-group">
+                    <label for="fo-sched-form-junior">FO Newcomer</label>
+                    <select id="fo-sched-form-junior" required style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--neutral-border); background:var(--neutral-light);"></select>
+                  </div>
+                  <div class="form-group">
+                    <label for="fo-sched-form-tutor">Assigned Tutor / Instructor</label>
+                    <select id="fo-sched-form-tutor" required style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--neutral-border); background:var(--neutral-light);"></select>
+                  </div>
+                  <div class="form-group">
+                    <label for="fo-sched-form-topic">Topic / Masterclass</label>
+                    <input type="text" id="fo-sched-form-topic" required placeholder="e.g., EQ/COM Training or Rates Training" style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--neutral-border); background:var(--neutral-light);">
+                  </div>
+                  <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
+                    <div class="form-group">
+                      <label for="fo-sched-form-date">Date</label>
+                      <input type="date" id="fo-sched-form-date" required style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--neutral-border); background:var(--neutral-light);">
+                    </div>
+                    <div class="form-group">
+                      <label for="fo-sched-form-time">Start Time</label>
+                      <input type="time" id="fo-sched-form-time" required value="10:00" style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--neutral-border); background:var(--neutral-light);">
+                    </div>
+                    <div class="form-group">
+                      <label for="fo-sched-form-duration">Duration</label>
+                      <select id="fo-sched-form-duration" style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--neutral-border); background:var(--neutral-light);">
+                        <option value="30">30 min</option>
+                        <option value="60" selected>1 hour</option>
+                        <option value="90">1.5 hours</option>
+                        <option value="120">2 hours</option>
+                      </select>
+                    </div>
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-block" style="margin-top: 12px;"><i class="ti ti-check"></i> Save Session to Calendar</button>
+                </form>
+              </div>
+            </div>
+
+            <!-- Subtab 4: Pending Requests -->
+            <div id="fo-admin-cal-pane-pending" style="display: none;">
+              <div class="card glass-card">
+                <div class="card-header">
+                  <h3 class="card-title"><i class="ti ti-clock"></i> Pending Front Office Support Requests</h3>
+                </div>
+                <div style="overflow-x: auto; margin-top: 14px;">
+                  <table class="mentor-log-table" style="width: 100%;">
+                    <thead>
+                      <tr>
+                        <th>Newcomer</th>
+                        <th>Topic</th>
+                        <th>Requested Tutor</th>
+                        <th>Date &amp; Time</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody id="fo-admin-pending-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- FO Admin Pane 3: Front Office Team (Laura Borrero ONLY) -->
+          <div id="fo-admin-pane-team" class="admin-view-pane" style="display: none;">
+            <div class="card glass-card">
+              <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px;">
+                <div>
+                  <h2 style="display: flex; align-items: center; gap: 10px;">
+                    <i class="ti ti-users-group" style="color: var(--primary);"></i> Front Office / Trading Roster
+                    <span id="fo-team-count-badge" class="badge badge-purple">24 Members</span>
+                  </h2>
+                  <p>Laura Borrero is the unique Admin for Front Office; all other desk specialists are registered as Tutors.</p>
+                </div>
+                <button class="btn btn-primary" onclick="app.openAddMemberModal()"><i class="ti ti-user-plus"></i> Register FO Member</button>
+              </div>
+              <div style="overflow-x: auto;">
+                <table class="mentor-log-table" style="width: 100%; font-size: 0.85rem;">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Email</th>
+                      <th>Desk / Sub-Team</th>
+                      <th>Role</th>
+                      <th style="text-align: right;">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="fo-team-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
       <!-- 4. FORBIDDEN VIEW -->
       <section id="view-forbidden" class="view-section">
         <div class="container" style="display: flex; align-items: center; justify-content: center; min-height: 60vh;">
@@ -3138,7 +3604,8 @@
 
   <!-- Main JavaScript File -->
   <script src="material_semanal/semana_03/accounting_game_db.js"></script>
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=14"></script>
+  <script src="front_office.js?v=10"></script>
 </body>
 
 </html>
