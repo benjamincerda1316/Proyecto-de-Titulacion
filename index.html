@@ -25,7 +25,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
   <!-- Custom Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 
 <body>
@@ -2953,16 +2953,25 @@
 
             <!-- Subtab 1: ONLY Front Office Core E-Learnings (10 Modules) -->
             <div id="fo-vphase-pane-videos">
-              <div class="card glass-card" style="padding: 24px;">
-                <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; border-bottom: 1px solid var(--neutral-border); padding-bottom: 14px; margin-bottom: 16px;">
-                  <div>
-                    <h2 style="margin: 0;"><i class="ti ti-player-play" style="color: var(--primary);"></i> Front Office Core E-Learnings (10 Modules)</h2>
-                    <p style="margin: 4px 0 0 0; font-size: 0.84rem; color: var(--neutral-muted);">Complete these 10 Front Office induction videos alongside your Day 1–8 tutor masterclasses.</p>
+              <section class="fo-mc-panel">
+                <header class="fo-mc-panel-head">
+                  <div class="fo-mc-panel-intro">
+                    <h2>Front Office Core E-Learnings (10 Modules)</h2>
+                    <p>Complete these 10 Front Office induction videos alongside your Day 1–8 tutor masterclasses.</p>
                   </div>
-                  <span id="fo-core-videos-progress-badge" class="induction-badge ok">0 / 10 Completed (0%)</span>
-                </div>
+                  <div class="fo-mc-progress fo-el-progress">
+                    <div class="fo-mc-progress-top">
+                      <b id="fo-el-prog-label">0 of 10 completed</b>
+                      <span id="fo-el-prog-pct">0%</span>
+                    </div>
+                    <div class="fo-mc-bar"><i id="fo-el-prog-bar"></i></div>
+                    <div class="fo-mc-progress-sub" id="fo-el-prog-sub"></div>
+                  </div>
+                </header>
+
+                <div class="fo-el-next" id="fo-el-next"></div>
                 <div id="fo-core-videos-container"></div>
-              </div>
+              </section>
             </div>
 
             <!-- Subtab 2: ONLY Masterclasses & Tutor Sessions -->
@@ -3612,8 +3621,8 @@
 
   <!-- Main JavaScript File -->
   <script src="material_semanal/semana_03/accounting_game_db.js"></script>
-  <script src="app.js?v=15"></script>
-  <script src="front_office.js?v=12"></script>
+  <script src="app.js?v=16"></script>
+  <script src="front_office.js?v=13"></script>
 </body>
 
 </html>

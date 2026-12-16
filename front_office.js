@@ -626,10 +626,67 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
     }
   };
 
+  app.parseFoDurationToMinutes = function(text) {
+    if (typeof text === 'number' && !isNaN(text)) return Math.max(0, Math.round(text));
+    if (!text || typeof text !== 'string') return 0;
+    let total = 0;
+    const hrMatch = text.match(/(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|h)\b/i);
+    const minMatch = text.match(/(\d+)\s*(?:minutes?|mins?|m)\b/i);
+    if (hrMatch) total += Math.round(parseFloat(hrMatch[1]) * 60);
+    if (minMatch) total += parseInt(minMatch[1], 10);
+    return total;
+  };
+
+  app.formatFoMinutes = function(m) {
+    const mins = Math.max(0, Math.round(Number(m) || 0));
+    const h = Math.floor(mins / 60);
+    const r = mins % 60;
+    if (h && r) {
+      return `${h} h ${r < 10 ? '0' + r : r} min`;
+    }
+    if (h) return `${h} h`;
+    if (r) return `${r} min`;
+    return '0 min';
+  };
+
+  app.mapFoCoreElearnings = function(userId) {
+    return FRONT_OFFICE_VIDEOS.map(v => ({
+      id: v.id,
+      day: Number(v.day) || 1,
+      title: v.title,
+      mins: this.parseFoDurationToMinutes(v.duration),
+      url: v.url,
+      done: !!this.getOnboardingCheckState(userId, `FO_VID_${v.id}`)
+    }));
+  };
+
   app.toggleFoVideoCheck = function(videoId, checked) {
+    if (!this.state.activeUser) return;
     const userId = this.state.activeUser.id;
-    this.setOnboardingCheckState(userId, `FO_VID_${videoId}`, checked);
+    const itemKey = `FO_VID_${videoId}`;
+    const prevChecked = !!this.getOnboardingCheckState(userId, itemKey);
+
+    // Optimistic update + immediate UI refresh
+    const savePromise = this.setOnboardingCheckState(userId, itemKey, !!checked);
     this.renderFrontOfficeConsultantView();
+
+    // Roll back if the Supabase write fails
+    if (savePromise && typeof savePromise.then === 'function') {
+      savePromise.then(ok => {
+        if (ok === false) {
+          const userKey = `murex_global_onb_check_${userId}_${itemKey.replace(/\s+/g, '_')}`;
+          localStorage.setItem(userKey, prevChecked);
+          if (this.state.db && this.state.db.onboarding_progress && this.state.db.onboarding_progress[userId]) {
+            this.state.db.onboarding_progress[userId][itemKey.replace(/\s+/g, '_')] = prevChecked;
+            localStorage.setItem('mxboard_db_v3', JSON.stringify(this.state.db));
+          }
+          this.renderFrontOfficeConsultantView();
+          if (this.showToast) {
+            this.showToast('Could not save progress to server. Change reverted.', 'danger');
+          }
+        }
+      });
+    }
   };
 
   app.toggleFoSessionCheck = function(sessionId, checked) {
@@ -645,58 +702,108 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
     const container = document.getElementById('fo-core-videos-container');
     if (!container || !this.state.activeUser) return;
     const userId = this.state.activeUser.id;
-    const stats = this.getFoProgressStats(userId);
 
-    const badge = document.getElementById('fo-core-videos-progress-badge');
-    if (badge) badge.innerText = `${stats.foVideosDone} / ${stats.foVideosTotal} Completed (${stats.foVideosPct}%)`;
+    const modules = this.mapFoCoreElearnings(userId);
+    const total = modules.length;
+    const doneCount = modules.filter(m => m.done).length;
+    const pct = total ? Math.round((doneCount / total) * 100) : 0;
+    const minsLeft = modules.filter(m => !m.done).reduce((sum, m) => sum + m.mins, 0);
 
-    let rowsHtml = '';
-    FRONT_OFFICE_VIDEOS.forEach(v => {
-      const isChecked = this.getOnboardingCheckState(userId, `FO_VID_${v.id}`);
+    // Header progress block (shared visual language with Masterclasses)
+    const progLabel = document.getElementById('fo-el-prog-label');
+    const progPct = document.getElementById('fo-el-prog-pct');
+    const progBar = document.getElementById('fo-el-prog-bar');
+    const progSub = document.getElementById('fo-el-prog-sub');
+    if (progLabel) progLabel.innerText = `${doneCount} of ${total} completed`;
+    if (progPct) progPct.innerText = `${pct}%`;
+    if (progBar) progBar.style.width = `${pct}%`;
+    if (progSub) {
+      progSub.innerText = doneCount < total
+        ? `≈ ${this.formatFoMinutes(minsLeft)} of content left`
+        : 'All modules completed 🎉';
+    }
 
-      rowsHtml += `
-        <tr class="${isChecked ? 'fo-row-completed' : ''}">
-          <td style="width: 50px; text-align: center;">
-            <input type="checkbox" class="induction-checkbox" ${isChecked ? 'checked' : ''}
-              onchange="app.toggleFoVideoCheck('${v.id}', this.checked)">
-          </td>
-          <td style="width: 70px;">
-            <span class="fo-day-tag">Day ${v.day}</span>
-          </td>
-          <td>
-            <a href="${v.url}" target="_blank" rel="noopener noreferrer" class="onboarding-link-btn" style="padding: 4px 0;">
-              <span style="font-weight: 600; color: var(--neutral-dark);">${v.title}</span>
-              <span class="onboarding-link-badge" style="font-size: 0.72rem; color: var(--primary); background: var(--primary-light); padding: 4px 10px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px; font-weight: 600; white-space: nowrap;">
-                <i class="ti ti-external-link"></i> Open Course
-              </span>
-            </a>
-          </td>
-          <td style="white-space: nowrap; font-size: 0.8rem; color: var(--neutral-muted);">${v.duration}</td>
-          <td style="text-align: right; white-space: nowrap;">
-            ${isChecked
-              ? '<span class="induction-badge ok"><i class="ti ti-circle-check" style="margin-right: 3px;"></i> Completed</span>'
-              : '<span class="induction-badge pending"><i class="ti ti-clock" style="margin-right: 3px;"></i> To do</span>'}
-          </td>
-        </tr>
-      `;
+    const ICON_CHECK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+    const ICON_CLOCK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+    const ICON_EXT   = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+    const ICON_PLAY  = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
+
+    // "Up next" card (first module with done === false)
+    const ordered = [...modules].sort((a, b) => a.day - b.day);
+    const nextMod = ordered.find(m => !m.done) || null;
+    const nextEl = document.getElementById('fo-el-next');
+    if (nextEl) {
+      if (nextMod) {
+        nextEl.className = 'fo-el-next';
+        nextEl.innerHTML = `
+          <div class="fo-el-next-icon" aria-hidden="true">${ICON_PLAY}</div>
+          <div class="fo-el-next-txt">
+            <div class="fo-el-next-kicker">Up next</div>
+            <div class="fo-el-next-title" title="${nextMod.title}">${nextMod.title}</div>
+            <div class="fo-el-next-meta">Day ${nextMod.day} · ${this.formatFoMinutes(nextMod.mins)}</div>
+          </div>
+          <a class="fo-el-continue-btn" href="${nextMod.url}" target="_blank" rel="noopener noreferrer">Continue ${ICON_EXT}</a>
+        `;
+      } else {
+        nextEl.className = 'fo-el-next all-done';
+        nextEl.innerHTML = `
+          <div class="fo-el-next-icon" aria-hidden="true">${ICON_CHECK}</div>
+          <div class="fo-el-next-txt">
+            <div class="fo-el-next-kicker">All done</div>
+            <div class="fo-el-next-title">You've completed every Front Office e-learning</div>
+            <div class="fo-el-next-meta">Nice work — keep going with your masterclasses.</div>
+          </div>
+        `;
+      }
+    }
+
+    // Group modules by day
+    const byDay = new Map();
+    ordered.forEach(m => {
+      if (!byDay.has(m.day)) byDay.set(m.day, []);
+      byDay.get(m.day).push(m);
     });
 
-    container.innerHTML = `
-      <div class="induction-table-wrapper">
-        <table class="induction-table" style="width: 100%;">
-          <thead>
-            <tr>
-              <th style="width: 50px; text-align: center;">Done</th>
-              <th style="width: 70px;">Day</th>
-              <th>E-Learning / Video</th>
-              <th>Duration</th>
-              <th style="text-align: right;">Status</th>
-            </tr>
-          </thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
-      </div>
-    `;
+    const sortedDays = Array.from(byDay.keys()).sort((a, b) => a - b);
+    container.innerHTML = sortedDays.map(dayNum => {
+      const items = byDay.get(dayNum);
+      const dayDone = items.filter(m => m.done).length;
+      const dayMins = items.reduce((sum, m) => sum + m.mins, 0);
+      const complete = dayDone === items.length;
+
+      return `
+        <section class="fo-mc-day ${complete ? 'complete' : ''}">
+          <div class="fo-mc-day-label">
+            <div class="n">Day</div>
+            <div class="t">${dayNum}</div>
+            <div class="c">${complete ? '✓ Complete' : `${dayDone}/${items.length} · ${this.formatFoMinutes(dayMins)}`}</div>
+          </div>
+          <div class="fo-el-list">
+            ${items.map(m => {
+              const isNext = nextMod && nextMod.id === m.id;
+              return `
+                <div class="fo-el-row ${m.done ? 'done' : ''} ${isNext ? 'is-next' : ''}">
+                  <button type="button" class="fo-el-check" data-vid="${m.id}" aria-pressed="${m.done ? 'true' : 'false'}" aria-label="Mark ${m.title} as ${m.done ? 'not done' : 'done'}">${ICON_CHECK}</button>
+                  <div class="fo-el-title-wrap">
+                    <div class="fo-el-title">${m.title}</div>
+                  </div>
+                  <div class="fo-el-dur">${ICON_CLOCK}<span>${this.formatFoMinutes(m.mins)}</span></div>
+                  <a class="fo-el-open" href="${m.url}" target="_blank" rel="noopener noreferrer" aria-label="Open course: ${m.title}">${ICON_EXT}<span>Open course</span></a>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </section>
+      `;
+    }).join('');
+
+    container.querySelectorAll('.fo-el-check').forEach(btn => {
+      btn.onclick = () => {
+        const vid = btn.getAttribute('data-vid');
+        const currentlyPressed = btn.getAttribute('aria-pressed') === 'true';
+        this.toggleFoVideoCheck(vid, !currentlyPressed);
+      };
+    });
   };
 
   // Helpers for Masterclasses & Tutor Sessions view

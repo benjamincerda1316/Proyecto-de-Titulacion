@@ -2481,7 +2481,7 @@ const app = {
 
     if (!this.state.hasLoadedFromServer) {
       console.log("Server database was not loaded successfully in this session. Saving only to local storage to prevent data corruption.");
-      return;
+      return Promise.resolve(true);
     }
 
     const isLocalFileOrDev = window.location.protocol === 'file:' || 
@@ -2492,7 +2492,7 @@ const app = {
       ? this.state.activeApiBase
       : (isLocalFileOrDev ? 'http://localhost:3000' : '');
 
-    fetch(`${apiBase}/api/db/save`, {
+    return fetch(`${apiBase}/api/db/save`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
@@ -2504,18 +2504,21 @@ const app = {
         console.error("Failed to save database to server");
         this.state.serverConnected = false;
         this.updateDBStatusUI();
+        return false;
       } else {
         console.log("Database successfully saved/synced to server.");
         if (!this.state.serverConnected) {
           this.state.serverConnected = true;
           this.updateDBStatusUI();
         }
+        return true;
       }
     })
     .catch(e => {
       console.warn("Could not save to backend server, saved only in localStorage.", e);
       this.state.serverConnected = false;
       this.updateDBStatusUI();
+      return false;
     });
   },
 
@@ -3652,8 +3655,9 @@ const app = {
         this.state.db.onboarding_progress[userId] = {};
       }
       this.state.db.onboarding_progress[userId][itemName.replace(/\s+/g, '_')] = checked;
-      this.saveDatabase();
+      return this.saveDatabase();
     }
+    return Promise.resolve(true);
   },
 
   renderTablasOnboardingReales(semanaVisualizada) {
