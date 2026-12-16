@@ -653,9 +653,6 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
     let rowsHtml = '';
     FRONT_OFFICE_VIDEOS.forEach(v => {
       const isChecked = this.getOnboardingCheckState(userId, `FO_VID_${v.id}`);
-      const platformBadge = v.platform === 'MXLearn'
-        ? '<span class="fo-pill fo-pill-mxlearn"><i class="ti ti-school"></i> MXLearn</span>'
-        : '<span class="fo-pill fo-pill-stream"><i class="ti ti-video"></i> SharePoint Video</span>';
 
       rowsHtml += `
         <tr class="${isChecked ? 'fo-row-completed' : ''}">
@@ -674,8 +671,7 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
               </span>
             </a>
           </td>
-          <td style="white-space: nowrap; font-family: monospace; font-size: 0.78rem; color: var(--neutral-muted);">${v.duration}</td>
-          <td>${platformBadge}</td>
+          <td style="white-space: nowrap; font-size: 0.8rem; color: var(--neutral-muted);">${v.duration}</td>
           <td style="text-align: right; white-space: nowrap;">
             ${isChecked
               ? '<span class="induction-badge ok"><i class="ti ti-circle-check" style="margin-right: 3px;"></i> Completed</span>'
@@ -694,7 +690,6 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
               <th style="width: 70px;">Day</th>
               <th>E-Learning / Video</th>
               <th>Duration</th>
-              <th>Source</th>
               <th style="text-align: right;">Status</th>
             </tr>
           </thead>
