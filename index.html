@@ -25,7 +25,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
   <!-- Custom Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=12">
+  <link rel="stylesheet" href="style.css?v=13">
 </head>
 
 <body>
@@ -2927,13 +2927,16 @@
             </div>
           </div>
 
-          <!-- FO Junior Tabs (ONLY 2 TABS: Videos & Calendar) -->
+          <!-- FO Junior Tabs (Videos, Calendar, Useful Links) -->
           <div class="junior-tabs-container animate-fade-in">
             <button id="fo-tab-videos" class="junior-tab-btn active" onclick="app.switchFoJuniorTab('videos')">
               <i class="ti ti-video"></i> Videos &amp; Onboarding
             </button>
             <button id="fo-tab-calendar" class="junior-tab-btn" onclick="app.switchFoJuniorTab('calendar')">
               <i class="ti ti-calendar-event"></i> Calendar &amp; Schedule (Day 1–8)
+            </button>
+            <button id="fo-tab-links" class="junior-tab-btn" onclick="app.switchFoJuniorTab('links')">
+              <i class="ti ti-bookmarks"></i> Useful Links
             </button>
           </div>
 
@@ -3100,6 +3103,29 @@
                 </form>
               </div>
             </div>
+          </div>
+
+          <!-- FO Junior Pane 3: Useful Links -->
+          <div id="fo-pane-links" class="junior-view-pane">
+            <section class="fo-mc-panel fo-links-panel">
+              <header class="fo-mc-panel-head">
+                <div class="fo-mc-panel-intro">
+                  <h2>Front Office Useful Links &amp; Portals</h2>
+                  <p>Quick access to essential Murex platforms, documentation, support portals, environments, and corporate tools.</p>
+                </div>
+                <div class="fo-links-count-pill" id="fo-links-count-pill">16 links</div>
+              </header>
+
+              <div class="fo-mc-toolbar fo-links-toolbar" id="fo-links-toolbar">
+                <span class="fo-mc-toolbar-spacer"></span>
+                <div class="fo-links-search-wrap">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                  <input type="search" id="fo-links-search" class="fo-links-search-input" placeholder="Search portals or tools..." oninput="app.setFoLinksSearch(this.value)" />
+                </div>
+              </div>
+
+              <div id="fo-useful-links-container"></div>
+            </section>
           </div>
 
         </div>
@@ -3671,7 +3697,7 @@
   <!-- Main JavaScript File -->
   <script src="material_semanal/semana_03/accounting_game_db.js"></script>
   <script src="app.js?v=17"></script>
-  <script src="front_office.js?v=15"></script>
+  <script src="front_office.js?v=16"></script>
 </body>
 
 </html>

@@ -6359,6 +6359,165 @@ button {
   }
 }
 
+/* ---------- Front Office Intern Useful Links Tab ---------- */
+.fo-links-panel {
+  padding-bottom: 28px;
+}
+
+.fo-links-count-pill {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--primary);
+  background: var(--primary-light);
+  padding: 6px 12px;
+  border-radius: 99px;
+  white-space: nowrap;
+}
+
+.fo-links-search-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--neutral-light);
+  border: 1px solid var(--neutral-border);
+  border-radius: 99px;
+  padding: 6px 14px;
+  color: var(--neutral-muted);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.fo-links-search-wrap:focus-within {
+  border-color: rgba(166, 25, 46, 0.35);
+  background: #ffffff;
+}
+
+.fo-links-search-input {
+  border: 0;
+  background: transparent;
+  outline: none;
+  font-family: var(--font-primary);
+  font-size: 0.82rem;
+  color: var(--neutral-dark);
+  width: 210px;
+}
+
+.fo-links-section {
+  padding: 20px 0 8px;
+  border-bottom: 1px solid var(--neutral-border);
+}
+
+.fo-links-section:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.fo-links-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.fo-links-section-title {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--primary);
+}
+
+.fo-links-section-count {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--neutral-muted);
+  background: var(--neutral-light);
+  padding: 2px 8px;
+  border-radius: 99px;
+}
+
+.fo-links-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.fo-link-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 15px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--neutral-border);
+  background-color: #ffffff;
+  text-decoration: none;
+  color: inherit;
+  transition: background-color 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fo-link-card:hover {
+  background-color: #fdfafb;
+  border-color: rgba(166, 25, 46, 0.28);
+  box-shadow: 0 4px 16px rgba(166, 25, 46, 0.06);
+  transform: translateY(-1px);
+}
+
+.fo-link-card-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.fo-link-card-title {
+  font-family: var(--font-display);
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--neutral-dark);
+  line-height: 1.3;
+  transition: color 0.2s ease;
+}
+
+.fo-link-card:hover .fo-link-card-title {
+  color: var(--primary);
+}
+
+.fo-link-card-desc {
+  font-size: 0.8rem;
+  color: var(--neutral-muted);
+  margin-top: 3px;
+  line-height: 1.35;
+}
+
+.fo-link-card-ext {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--neutral-light);
+  color: var(--neutral-muted);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: background-color 0.22s ease, color 0.22s ease;
+}
+
+.fo-link-card:hover .fo-link-card-ext {
+  background: var(--primary-light);
+  color: var(--primary);
+}
+
+@media (max-width: 760px) {
+  .fo-links-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .fo-links-search-wrap {
+    width: 100%;
+  }
+
+  .fo-links-search-input {
+    width: 100%;
+  }
+}
+
 .fo-day-filter-bar {
   display: flex;
   gap: 8px;

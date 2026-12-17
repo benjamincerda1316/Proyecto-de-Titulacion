@@ -755,19 +755,220 @@ const FRONT_OFFICE_DAY_SCHEDULE = [
     this.state.foActiveTab = tabName;
     const btnVideos = document.getElementById('fo-tab-videos');
     const btnCalendar = document.getElementById('fo-tab-calendar');
+    const btnLinks = document.getElementById('fo-tab-links');
     const paneVideos = document.getElementById('fo-pane-videos');
     const paneCalendar = document.getElementById('fo-pane-calendar');
+    const paneLinks = document.getElementById('fo-pane-links');
 
     if (btnVideos) btnVideos.classList.toggle('active', tabName === 'videos');
     if (btnCalendar) btnCalendar.classList.toggle('active', tabName === 'calendar');
+    if (btnLinks) btnLinks.classList.toggle('active', tabName === 'links');
     if (paneVideos) paneVideos.classList.toggle('active', tabName === 'videos');
     if (paneCalendar) paneCalendar.classList.toggle('active', tabName === 'calendar');
+    if (paneLinks) paneLinks.classList.toggle('active', tabName === 'links');
 
     if (tabName === 'videos') {
       this.switchFoVideoPhase(this.state.foVideoPhase || 'videos');
     } else if (tabName === 'calendar') {
       this.switchFoCalendarSubtab(this.state.foCalendarSubtab || 'days');
+    } else if (tabName === 'links') {
+      this.renderFoUsefulLinks();
     }
+  };
+
+  // Front Office Intern Useful Links Catalog (16 portals & references)
+  const FRONT_OFFICE_USEFUL_LINKS = [
+    // Knowledge & Docs
+    {
+      title: "Murex Documentation",
+      category: "Knowledge & Docs",
+      description: "Official MX.3 documentation portal and technical reference pages.",
+      url: "https://docs.murex.com/pages/viewpage?pageId=311887839"
+    },
+    {
+      title: "MXwiki",
+      category: "Knowledge & Docs",
+      description: "Internal Confluence knowledge base and popular Murex team spaces.",
+      url: "https://mxwiki.murex.com/confluence/#popular"
+    },
+    {
+      title: "UST (Universal Search Tool)",
+      category: "Knowledge & Docs",
+      description: "Unified search portal across Murex documentation, wiki and cases.",
+      url: "https://mxportal.murex.com/apps/ust/"
+    },
+    {
+      title: "New Universal Search Tool — Cheat Sheet",
+      category: "Knowledge & Docs",
+      description: "Cheat Sheet de búsqueda en UST (Client Services · MXWIKI).",
+      url: "https://mxwiki.murex.com/confluence/spaces/CS/pages/404880150/New+Universal+Search+Tool"
+    },
+    {
+      title: "Mxpert (Agent Chat)",
+      category: "Knowledge & Docs",
+      description: "Murex AI Agent Chat assistant for fast internal Q&A.",
+      url: "https://mxagents.murex.com/"
+    },
+
+    // Support & Environments
+    {
+      title: "Pega CRM",
+      category: "Support & Environments",
+      description: "Client Services CRM portal for case handling and client requests.",
+      url: "https://cscrm.murex.com/prweb/sso/cIpHYW72kkubZ_pxqR3eSA%5B%5B*/!STANDARD?pzPostData=1408482962"
+    },
+    {
+      title: "Murex CRM",
+      category: "Support & Environments",
+      description: "PeopleSoft CRM Quick Access portal.",
+      url: "http://psoftapp:8081/psp/crmprd/EMPLOYEE/CRM/h/?tab=QUICK_ACCESS"
+    },
+    {
+      title: "MXJira",
+      category: "Support & Environments",
+      description: "Jira issue tracking and MXSUP support board.",
+      url: "https://mxjira.murex.com/browse/MXSUP-8925?filter=-2"
+    },
+    {
+      title: "Citrix Workspace",
+      category: "Support & Environments",
+      description: "Remote desktop and virtual applications workspace.",
+      url: "https://citrix.murex.com/Citrix/MXCITRIXWeb/"
+    },
+    {
+      title: "Kapla (Daily Environment)",
+      category: "Support & Environments",
+      description: "MX.3 Configuration Product Daily environment guide (Kapla · MXWIKI).",
+      url: "https://mxwiki.murex.com/confluence/spaces/KAPL/pages/430186208/MX.3+Configuration+Product+Daily+environment"
+    },
+
+    // Corporate & Admin
+    {
+      title: "ServiceNow",
+      category: "Corporate & Admin",
+      description: "Employee Center for IT support, requests and corporate services.",
+      url: "https://murex.service-now.com/esc"
+    },
+    {
+      title: "Workday",
+      category: "Corporate & Admin",
+      description: "HR portal, employee profile, time off and administrative tasks.",
+      url: "https://wd3.myworkday.com.mcas.ms/murex/d/home.htmld"
+    },
+    {
+      title: "MxTime",
+      category: "Corporate & Admin",
+      description: "Semi-monthly timesheet and project hours booking.",
+      url: "http://psoftfin:8082/psp/fdmprd/TIMEREPORT/ERP/h/?tab=DEFAULT"
+    },
+    {
+      title: "Permiso MxTime",
+      category: "Corporate & Admin",
+      description: "Access to Project Code for External Consultants (Employee Center).",
+      url: "https://murex.service-now.com/esc?id=sc_cat_item&sys_id=9ba15375db884c10075516f35b961971"
+    },
+    {
+      title: "MxIntra",
+      category: "Corporate & Admin",
+      description: "Murex corporate intranet home page.",
+      url: "https://mxintra/home"
+    },
+    {
+      title: "Condeco",
+      category: "Corporate & Admin",
+      description: "Reservar PC / office desk and workstation booking.",
+      url: "https://murex.condecosoftware.com/master.aspx"
+    }
+  ];
+
+  app.setFoLinksCategory = function(cat) {
+    this.state.foLinksCategory = cat || 'All';
+    this.renderFoUsefulLinks();
+  };
+
+  app.setFoLinksSearch = function(query) {
+    this.state.foLinksSearch = (query || '').trim();
+    this.renderFoUsefulLinks();
+  };
+
+  app.renderFoUsefulLinks = function() {
+    const container = document.getElementById('fo-useful-links-container');
+    if (!container) return;
+
+    const categories = ['All', ...new Set(FRONT_OFFICE_USEFUL_LINKS.map(l => l.category))];
+    if (!this.state.foLinksCategory || !categories.includes(this.state.foLinksCategory)) {
+      this.state.foLinksCategory = 'All';
+    }
+    const activeCat = this.state.foLinksCategory;
+    const query = (this.state.foLinksSearch || '').toLowerCase();
+
+    const toolbar = document.getElementById('fo-links-toolbar');
+    if (toolbar) {
+      toolbar.querySelectorAll('.fo-mc-chip-btn').forEach(b => b.remove());
+      const spacer = toolbar.querySelector('.fo-mc-toolbar-spacer');
+      categories.forEach(c => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'fo-mc-chip-btn' + (c === activeCat ? ' active' : '');
+        btn.textContent = c;
+        btn.onclick = () => this.setFoLinksCategory(c);
+        if (spacer) toolbar.insertBefore(btn, spacer);
+        else toolbar.appendChild(btn);
+      });
+    }
+
+    const filtered = FRONT_OFFICE_USEFUL_LINKS.filter(link => {
+      const catMatch = activeCat === 'All' || link.category === activeCat;
+      const qMatch = !query ||
+        link.title.toLowerCase().includes(query) ||
+        link.description.toLowerCase().includes(query) ||
+        link.category.toLowerCase().includes(query);
+      return catMatch && qMatch;
+    });
+
+    const countPill = document.getElementById('fo-links-count-pill');
+    if (countPill) {
+      countPill.textContent = `${filtered.length} of ${FRONT_OFFICE_USEFUL_LINKS.length} links`;
+    }
+
+    if (filtered.length === 0) {
+      container.innerHTML = `<div class="fo-mc-empty">No links match your search.</div>`;
+      return;
+    }
+
+    const ICON_EXT = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+
+    // Group cleanly by category when showing All, or flat grid for a single category
+    const groups = new Map();
+    filtered.forEach(l => {
+      if (!groups.has(l.category)) groups.set(l.category, []);
+      groups.get(l.category).push(l);
+    });
+
+    let html = '';
+    groups.forEach((items, catName) => {
+      html += `
+        <div class="fo-links-section">
+          <div class="fo-links-section-head">
+            <span class="fo-links-section-title">${catName}</span>
+            <span class="fo-links-section-count">${items.length}</span>
+          </div>
+          <div class="fo-links-grid">
+            ${items.map(l => `
+              <a href="${l.url}" target="_blank" rel="noopener noreferrer" class="fo-link-card">
+                <div class="fo-link-card-body">
+                  <div class="fo-link-card-title">${l.title}</div>
+                  <div class="fo-link-card-desc">${l.description}</div>
+                </div>
+                <span class="fo-link-card-ext" aria-hidden="true">${ICON_EXT}</span>
+              </a>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    });
+
+    container.innerHTML = html;
   };
 
   app.switchFoVideoPhase = function(phaseKey) {
